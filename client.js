@@ -626,7 +626,9 @@ html body:not([data-ds-dark-theme]) #holo-peek {
   cursor: grab;
   touch-action: none;
   height: var(--peek-h, 0px);
-  will-change: height;
+  /* 这里原本是 will-change: height。height 是布局属性，列进 will-change 没有
+     合成层收益（Chrome 对非合成属性的 will-change 基本忽略），属于无效声明；
+     真正需要提升的是 transform，已经由下面那张 img 的 will-change 覆盖。 */
   -webkit-tap-highlight-color: transparent;
 }
 html body:not([data-ds-dark-theme]) #holo-peek.is-dragging { cursor: grabbing; }
@@ -1081,12 +1083,34 @@ html[data-holo-scene="on"] #holo-scene {
    the shell's own background. */
 #holo-scene .holo-scene-blur {
   position: absolute;
-  inset: 0;
+  top: 0;
+  bottom: 0;
+  width: 10%;
   pointer-events: none;
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 4%, transparent 10%, transparent 90%, #000 96%, #000 100%);
-  mask-image: linear-gradient(90deg, #000 0, #000 4%, transparent 10%, transparent 90%, #000 96%, #000 100%);
+  /* 半径 14px → 8px：模糊成本随半径超线性增长，而底下是逐帧变的视频，每帧都要重采样。 */
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+/* 左右各一条窄带，而不是一整片再拿 mask 遮掉中间 80%。
+   backdrop-filter 的采样面积按元素的 border-box 算，mask 只影响画出来的结果、不会
+   缩小采样范围 —— 所以原先那条 inset:0 + 中间透明的写法，等于对整片区域做模糊再丢掉
+   五分之四，尺寸一变（最大化 / 拖窗口）还要整层重建。窄带的采样面积只有原来的两成，
+   视觉上与原写法等价：原本可见的也只有两侧各 10%。 */
+#holo-scene .holo-scene-blur.left {
+  left: 0;
+  -webkit-mask-image: linear-gradient(90deg, #000 0 40%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0 40%, transparent 100%);
+}
+#holo-scene .holo-scene-blur.right {
+  right: 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0 60%, #000 100%);
+  mask-image: linear-gradient(90deg, transparent 0 60%, #000 100%);
+}
+/* 拖窗口期间临时摘掉模糊：模糊核要按新尺寸重算采样范围，和视频解码撞在一起最贵。
+   class 切换而不是内联样式，省得每次 resize 都写四个属性。 */
+#holo-scene .holo-scene-blur.is-soft {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 #holo-scene .holo-scene-img {
   position: absolute;
@@ -2663,6 +2687,47 @@ function render(t) {
      * only write targets; the loop below eases towards them, so the character
      * never snaps.
      */
+    /**
+     * 浏览器半的构建锚点。改了 client.js 就换这一串。
+     *
+     * 为什么非要它：宿主给客户端模块发的是 `immutable`（一年）缓存头，靠 URL 里的
+     * revision 换新。revision 没变、或者页面没刷新，浏览器跑的就还是旧字节——
+     * 这时「现象还在」会被误判成「修了没用」，白折腾一轮。刷新后在 Console 查
+     * `document.documentElement.dataset.holoClient`，先确认拿到的是新串。
+     */
+    const CLIENT_REV = '2026-12-01-perf2'
+
+    /* ── 轻量性能探针，默认关闭 ────────────────────────────────────────────
+       在 Console 里跑 __holoPerf(true)（或把 localStorage 的
+       'dsh-theme-holo.perf-log' 设成 '1' 再刷新），之后任何一次超过 8ms 的
+       布局工作都会打一行 `[holo perf] <名字> <耗时>ms`。
+
+       为什么留这个：窗口卡顿这类问题不给数据就只能猜，前一轮已经猜偏过一次
+       （判据修对了、但触发链断了）。关着的时候开销只是一次函数调用 —— 开关
+       状态缓存在 perfFlag 里，不会每次去读 localStorage。 */
+    const PERF_LOG_KEY = 'dsh-theme-holo.perf-log'
+    let perfFlag = null
+    const perfOn = () => {
+      if (perfFlag !== null) return perfFlag
+      try { perfFlag = localStorage.getItem(PERF_LOG_KEY) === '1' } catch (error) { perfFlag = false }
+      return perfFlag
+    }
+    if (typeof window !== 'undefined') {
+      try { window.__holoPerf = (on) => { perfFlag = on === true } } catch (error) { /* ignore */ }
+    }
+    const perfWatch = (label, fn) => {
+      if (!perfOn()) return fn()
+      const t0 = performance.now()
+      try {
+        return fn()
+      } finally {
+        const dt = performance.now() - t0
+        if (dt >= 8) {
+          try { console.warn('[holo perf] ' + label + ' ' + dt.toFixed(1) + 'ms') } catch (error) { /* ignore */ }
+        }
+      }
+    }
+
     function createPeeker(announce) {
       const reduced = typeof matchMedia === 'function'
         && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -2712,12 +2777,16 @@ function render(t) {
       let artH = 0
       let card = null
       let cardRect = null
+      /** Last place() verdict: the composer card is genuinely on screen and the
+       *  sidebar is not showing one of its panels. Gates both her visibility and
+       *  the voice bubble (through peekBox.composerVisible). */
+      let cardOn = false
       let geo = { left: 0, width: 0, edge: 0, top: 0, herLeft: 0, fracMin: 0, fracMax: 1 }
       /** Her on-screen box, published to whoever needs to anchor against her
        *  (the voice bubble). Local rather than module-level so createPeeker
        *  stays self-contained — the tests slice this function out and evaluate
        *  it on its own, and a free variable would break that. */
-      const peekBox = { left: 0, top: 0, width: 0, height: 0, visible: false }
+      const peekBox = { left: 0, top: 0, width: 0, height: 0, visible: false, composerVisible: false }
       let hovering = false
       let hoverSince = 0
       let appleDone = false
@@ -2745,6 +2814,72 @@ function render(t) {
       let shift = 0
       let alpha = 1
       let threadOn = false
+
+      /**
+       * Is this card actually on screen right now?
+       *
+       * Measuring `getBoundingClientRect()` alone is not enough. The shell hides
+       * things in four ways and only the first collapses the rect:
+       *
+       *   display:none                  -> rect collapses, measurable
+       *   [hidden]                      -> display:none, measurable
+       *   visibility:hidden             -> rect UNCHANGED, not measurable
+       *   transform: translateX(-100vw) -> rect UNCHANGED, just off-viewport
+       *
+       * The last two are why she kept peeking through on pages that are not the
+       * conversation: the composer was still mounted and still measured, it just
+       * was not being looked at.
+       *
+       * Kept local rather than module-level: the tests slice createPeeker out of
+       * the source and evaluate it alone, so a free variable would break them.
+       */
+      const cardOnScreen = (el, knownRect) => {
+        if (el === null || el === undefined) return false
+        // 已经量过的调用方（place()）把 rect 传进来，一帧就只读一次布局，
+        // 而不是「函数内一次 + 调用方再一次」。
+        let rect = knownRect === undefined ? null : knownRect
+        if (rect === null) {
+          try { rect = el.getBoundingClientRect() } catch (error) { return false }
+        }
+        if (rect === null) return false
+        // Express "has area" through the edge coordinates rather than the
+        // width/height fields: a zero-height box still has bottom === top, and
+        // the tests' composer rect carries edges only.
+        if (!(rect.width > 0) || !(rect.bottom > rect.top)) return false
+        // Off-viewport check. An unknown viewport size (0) means "cannot tell",
+        // so it does not reject here; the ancestor chain below still runs.
+        const vw = window.innerWidth || 0
+        const vh = window.innerHeight || 0
+        if (vw > 0 && (rect.right <= 0 || rect.left >= vw)) return false
+        if (vh > 0 && (rect.bottom <= 0 || rect.top >= vh)) return false
+        // Ancestor chain: visibility inherits and display does not, so both are
+        // walked. The loop tolerates undefined (test mocks stop at null/undefined).
+        let node = el
+        for (let i = 0; node !== null && node !== undefined && i < 40; i += 1) {
+          let style = null
+          try { style = getComputedStyle(node) } catch (error) { style = null }
+          if (style !== null && (style.display === 'none' || style.visibility === 'hidden')) return false
+          node = node.parentElement
+        }
+        return true
+      }
+
+      /**
+       * Did the sidebar switch to one of its panels (plugins / skills / jobs ...)?
+       *
+       * The shell swaps the main column by panel id, so the conversation is no
+       * longer the page on screen. The conversation itself is not a panel -- the
+       * shell models it as `activePanelId === null` -- and it marks the selected
+       * panel button with `aria-current="page"`. That attribute is therefore a
+       * clean "we are not on the conversation" signal.
+       *
+       * Duplicated in createVoiceBubble on purpose (it also has to be reachable
+       * from a sliced-out function); the integrity guard pins both copies to the
+       * same selector so they cannot drift.
+       */
+      const sidePanelActive = () => {
+        try { return document.querySelector('[aria-current="page"]') !== null } catch (error) { return false }
+      }
 
       const findComposer = () => {
         // The shell paints this card with `background: linear-gradient(...)`,
@@ -2793,8 +2928,9 @@ function render(t) {
        *  paint() on the eased lean/nod/squash, onDragMove() while the user is
        *  dragging. The voice bubble reads this every frame. */
       const syncPeekBox = () => {
-        if (cardRect === null || artH <= 0) {
+        if (cardRect === null || artH <= 0 || !cardOn) {
           peekBox.visible = false
+          peekBox.composerVisible = cardOn
           return
         }
         const h = heightForBox()
@@ -2805,6 +2941,7 @@ function render(t) {
         peekBox.height = h
         peekBox.top = cardRect.top - h + SINK
         peekBox.visible = true
+        peekBox.composerVisible = true
       }
 
       const place = () => {
@@ -2813,16 +2950,33 @@ function render(t) {
           card = box
         }
         if (card === null) {
+          cardOn = false
           root.style.display = 'none'
           peekBox.visible = false
+          peekBox.composerVisible = false
           return
         }
-        const rect = card.getBoundingClientRect()
+        // Two independent reasons she has to leave the screen (see the helpers
+        // above): the composer card is not really visible, or the sidebar is
+        // showing one of its panels instead of the conversation. Either one also
+        // stops the voice bubble, because it reads composerVisible, not visible.
+        let rect = null
+        try { rect = card.getBoundingClientRect() } catch (error) { rect = null }
+        if (rect === null || !cardOnScreen(card, rect) || sidePanelActive()) {
+          cardOn = false
+          root.style.display = 'none'
+          peekBox.visible = false
+          peekBox.composerVisible = false
+          return
+        }
         if (rect.width < 200) {
+          cardOn = false
           root.style.display = 'none'
           peekBox.visible = false
+          peekBox.composerVisible = false
           return
         }
+        cardOn = true
         cardRect = rect
         const width = Math.min(196, Math.max(138, rect.width * 0.185))
         artH = width * (560 / 575)
@@ -2845,6 +2999,27 @@ function render(t) {
         root.style.clipPath = `inset(0 0 ${SINK}px 0)`
         // Publish the box so the voice bubble can sit above her right shoulder.
         syncPeekBox()
+      }
+
+      /**
+       * 只在结论变了的时候才重排。
+       *
+       * 面板观察器与兜底心跳都会高频问「现在该不该显示她」，而 place() 会连着写
+       * 一串内联样式。结论没变就一次样式都不写 —— 这两条才敢高频跑，而不是像
+       * 以前那样为了省一次 getBoundingClientRect 就整段早退。
+       */
+      const settle = () => {
+        if (disposed) return
+        const box = findComposer()
+        // 卡片还是同一张、也还连着文档时，跳过祖先链那遍可见性判断（≤40 层
+        // getComputedStyle）—— 只复核侧栏，一次 querySelector 就够。心跳与
+        // aria-current 观察器都走这里，它们本该是便宜的。
+        const sameCard = box !== null && box === card && box.isConnected
+        const nextOn = sameCard
+          ? !sidePanelActive()
+          : (box !== null && cardOnScreen(box) && !sidePanelActive())
+        if (box === card && nextOn === cardOn) return
+        place()
       }
 
       const paint = () => {
@@ -2923,7 +3098,9 @@ function render(t) {
       const read = () => {
         const t = clock()
         const textbox = document.querySelector('[role="textbox"]')
-        const text = textbox === null ? '' : (textbox.innerText || textbox.textContent || '').trim()
+        // textContent 而不是 innerText：innerText 要先算出渲染后的文本，等于每
+        // 110ms 轮询强制一次布局。这里只拿长度跟 420 这个粗阈值比，textContent 够。
+        const text = textbox === null ? '' : (textbox.textContent || '').trim()
         const focused = textbox !== null && document.activeElement !== null
           && (document.activeElement === textbox || textbox.contains(document.activeElement))
         const busy = document.querySelector('[role="dialog"], [aria-modal="true"], [role="menu"], [role="listbox"]') !== null
@@ -3163,20 +3340,61 @@ function render(t) {
       // 就在下一帧归位。
       // ⚠ 回调第一句就早退（card !== null）：有输入框时它什么都不做，所以流式
       // 输出期间每帧的 mutation 只是一次布尔判断，不会退化成每帧扫描。
+      // 「有输入框就早退」原本只管「等输入框出现」，漏了反向：宿主把会话换走时
+      // composer 会被卸载，可 `card` 这个变量仍然指着那个旧元素（非 null），于是
+      // 这个观察器永远早退，place() 再也不会重跑，她就留在屏上 —— 切到「积分」
+      // 那类侧栏面板页时看到的就是这个。判据从「card 非 null」改成「card 还连着文档」。
       let seek = typeof MutationObserver === 'function'
         ? new MutationObserver(() => {
-          if (card !== null || seekRaf !== 0 || disposed) return
+          if (disposed || seekRaf !== 0) return
+          if (card !== null && card.isConnected) return
           seekRaf = requestAnimationFrame(() => {
             seekRaf = 0
-            if (card === null && !disposed) place()
+            if (!disposed) place()
           })
         })
         : null
       if (seek !== null) {
         try { seek.observe(document.body, { childList: true, subtree: true }) } catch (error) { seek = null }
       }
-      window.addEventListener('resize', place)
-      window.addEventListener('scroll', place, true)
+
+      // 侧栏选中态一变就重算。宿主换主区时不一定会卸载 composer（有时只是把它
+      // 藏起来 / 让位），单靠 childList 抓不到「节点没换、只是换了谁在前台」。
+      // 只盯 aria-current 这一个属性，开销是每次切换一次回调。
+      let panelWatch = typeof MutationObserver === 'function'
+        ? new MutationObserver(() => { if (!disposed) settle() })
+        : null
+      if (panelWatch !== null) {
+        try {
+          panelWatch.observe(document.documentElement, {
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['aria-current'],
+          })
+        } catch (error) { panelWatch = null }
+      }
+
+      // 兜底心跳：上面两条都吃 DOM 事件，宿主若把整块区域换成 observer 抓不到的
+      // 位置，这里再对一次账。放到 2 秒一次 —— 它每次都开 findComposer（一次
+      // querySelector + ≤6 层 getComputedStyle），400ms 那档等于白白多出一串
+      // 强制样式计算，而「兜底」本来不需要那么灵敏。
+      const heartbeat = typeof setInterval === 'function'
+        ? setInterval(() => { if (!disposed) settle() }, 2000)
+        : 0
+
+      // resize 与 scroll 都是洪流：拖窗口时每帧一跳，滚消息列表时更密。以前两者都
+      // 直接绑 place() —— 而 place() 每次都要强制一次同步布局（祖先链 getComputedStyle
+      // + getBoundingClientRect）再写 5 个内联样式，事件到达速度一旦超过处理速度就会
+      // 积压成卡死。这里合并到「一帧一次」，与 5515 那套 schedule 同一个思路。
+      // scroll 那条是捕获阶段，内层容器（消息列表）滚动同样会触发，比 resize 更日常。
+      let placeRaf = 0
+      const schedulePlace = () => {
+        if (placeRaf !== 0) return
+        if (typeof requestAnimationFrame !== 'function') { place(); return }
+        placeRaf = requestAnimationFrame(() => { placeRaf = 0; if (!disposed) place() })
+      }
+      window.addEventListener('resize', schedulePlace)
+      window.addEventListener('scroll', schedulePlace, true)
       document.addEventListener('pointermove', onPointerMove, true)
       document.addEventListener('keydown', onKey, true)
       document.addEventListener('click', onClickDoc, true)
@@ -3200,9 +3418,12 @@ function render(t) {
           disposed = true
           cancelAnimationFrame(raf)
           if (seek !== null) { try { seek.disconnect() } catch (error) { /* ignore */ } }
+          if (panelWatch !== null) { try { panelWatch.disconnect() } catch (error) { /* ignore */ } }
+          if (heartbeat !== 0 && typeof clearInterval === 'function') clearInterval(heartbeat)
           if (seekRaf !== 0 && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(seekRaf)
-          window.removeEventListener('resize', place)
-          window.removeEventListener('scroll', place, true)
+          window.removeEventListener('resize', schedulePlace)
+          window.removeEventListener('scroll', schedulePlace, true)
+          if (placeRaf !== 0 && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(placeRaf)
           document.removeEventListener('pointermove', onPointerMove, true)
           document.removeEventListener('keydown', onKey, true)
           document.removeEventListener('click', onClickDoc, true)
@@ -4087,6 +4308,10 @@ function render(t) {
       const follow = () => {
         followRaf = 0
         if (disposed || !isUp()) return
+        // 逐帧复核这一屏还该不该有字幕。show() 的判定只在被调用那一刻有效，
+        // 而气泡一挂就是两三秒 —— 中途切页时若不在这里收，那条会一直挂到超时。
+        // 这个循环本来就在显示期间跑，复核不额外增加开销。
+        if (!onChatPage()) { hideNow(); return }
         place()
         followRaf = requestAnimationFrame(follow)
       }
@@ -4098,14 +4323,29 @@ function render(t) {
       }
 
       /**
+       * 侧栏是不是切到了某个面板（插件 / 技能 / 任务 …）。
+       *
+       * 宿主按 panel id 换掉主区，会话已经不是屏上那一页了。会话本身不是面板
+       * （宿主把它建模成 `activePanelId === null`），被选中的面板按钮会带
+       * `aria-current="page"`。所以这个属性就是「不在会话页」的干净信号。
+       *
+       * 与 createPeeker 里那份同源（那边因为测试要单独切片求值，只能写在函数内），
+       * 护栏把两处钉在同一个选择器上，防漂。
+       */
+      const sidePanelActive = () => {
+        try { return document.querySelector('[aria-current="page"]') !== null } catch (error) { return false }
+      }
+
+      /**
        * 这一屏还该不该有字幕。
        *
-       * 三种情况一律不出现：右栏全屏（它盖住了整个会话，输入框在后面）、
-       * 有可见的 dialog（设置页等，输入框和探头仍在后面排队，气泡会浮在它上面）、
-       * 以及她开着但当前不可见（她不在，就没有「她的台词」）。
+       * 四种情况一律不出现：右栏全屏（它盖住了整个会话，输入框在后面）、
+       * 侧栏切到了别的面板（主区已经不是会话）、有可见的 dialog（设置页等，
+       * 输入框和探头仍在后面排队，气泡会浮在它上面）、以及她开着但当前不可见。
        */
       const onChatPage = () => {
         if (document.documentElement.getAttribute('data-holo-right-full') === 'on') return false
+        if (sidePanelActive()) return false
         try {
           const dialogs = document.querySelectorAll('[role="dialog"], [aria-modal="true"]')
           for (const d of dialogs) {
@@ -4113,13 +4353,20 @@ function render(t) {
           }
         } catch (error) { /* ignore */ }
         const box = typeof getPeekBox === 'function' ? getPeekBox() : null
-        if (box !== null && box !== undefined) return box.visible === true
+        // 只认 composerVisible（「她在会话页上确实站得住」），不再认 visible
+        // （「她探出来了」）。旧写法是自证：她想探出来又得先认为这里是会话页，
+        // 于是只要她出现在非会话页，气泡就跟着一起出。
+        if (box !== null && box !== undefined) return box.composerVisible === true
         // 探头被她自己关掉了：只剩「这一页有没有输入框」这条。
         let input = null
         try {
           input = document.querySelector('[data-composer-input]') || document.querySelector('[role="textbox"]')
         } catch (error) { input = null }
         if (input === null || !input.isConnected) return false
+        // 尺寸不是可见性：`visibility:hidden` 的元素 offsetWidth 照样有值。
+        let inputStyle = null
+        try { inputStyle = getComputedStyle(input) } catch (error) { inputStyle = null }
+        if (inputStyle !== null && (inputStyle.display === 'none' || inputStyle.visibility === 'hidden')) return false
         return input.offsetWidth > 0 && input.offsetHeight > 0
       }
 
@@ -5308,7 +5555,7 @@ function render(t) {
         return document.querySelector(ACCOUNT_ROW)
       }
 
-      const place = () => {
+      const place = () => perfWatch('meadow.place', () => {
         // Re-queried every measure: a rail collapse replaces the column node,
         // and a cached reference would then report a stale rectangle forever.
         const column = findColumn()
@@ -5346,7 +5593,7 @@ function render(t) {
         root.style.width = Math.round(box.width) + 'px'
         root.style.bottom = Math.round(Math.max(0, viewportH - box.bottom)) + 'px'
         root.style.height = height + 'px'
-      }
+      })
 
       let queued = 0
       const schedule = () => {
@@ -5449,15 +5696,18 @@ function render(t) {
       clip.className = 'holo-scene-clip'
       // Painted directly above the video (enter() inserts the <video> before
       // scrim, which puts it above this layer) so its backdrop-filter samples
-      // the plate itself. Only the outer tenth a side is left visible by the
-      // CSS mask.
-      const blur = document.createElement('div')
-      blur.className = 'holo-scene-blur'
+      // the plate itself. Two narrow bands, one per edge -- see the CSS note on
+      // why a single full-bleed element wastes four fifths of the blur work.
+      const blurL = document.createElement('div')
+      blurL.className = 'holo-scene-blur left'
+      const blurR = document.createElement('div')
+      blurR.className = 'holo-scene-blur right'
       const scrim = document.createElement('div')
       scrim.className = 'holo-scene-scrim'
       const veil = document.createElement('div')
       veil.className = 'holo-scene-veil'
-      clip.appendChild(blur)
+      clip.appendChild(blurL)
+      clip.appendChild(blurR)
       clip.appendChild(scrim)
       clip.appendChild(veil)
       root.appendChild(clip)
@@ -5896,7 +6146,7 @@ function render(t) {
         return findGate() !== null
       }
 
-      const sync = () => {
+      const sync = () => perfWatch('scene.sync', () => {
         let show = false
         try {
           show = gateOpen()
@@ -5918,7 +6168,7 @@ function render(t) {
         if (show && !on) enter()
         else if (!show && on) leave()
         else if (on) { place(); clearFills() }
-      }
+      })
 
       const schedule = () => {
         if (raf !== 0) return
@@ -5948,14 +6198,38 @@ function render(t) {
         } catch (error) { observer = null }
       }
 
-      const onResize = () => schedule()
+      // 拖窗口期间做两件减负的事：摘掉背板模糊（底下是逐帧变的视频，尺寸一变
+      // 模糊核就要重算采样范围），并停住视频解码（解码与模糊重采样同时进行是
+      // 这套组合里最贵的一档）。静下来 220ms 再补回来。
+      // 降载只在这次 resize 洪流的第一下发一次 —— class 切换和 video.pause()
+      // 都不便宜，60Hz 下每次都做反而又添一笔。之后只把恢复的定时器往后推。
+      // 滚动不走这条：滚动太频繁，照做会把右栏的模糊一直按在地上，视觉上反而怪。
+      let resizeSettle = 0
+      let resizeSoft = false
+      const onResize = () => {
+        schedule()
+        if (!resizeSoft) {
+          resizeSoft = true
+          blurL.classList.add('is-soft')
+          blurR.classList.add('is-soft')
+          if (video !== null && !document.hidden) { try { video.pause() } catch (error) { /* ignore */ } }
+        }
+        clearTimeout(resizeSettle)
+        resizeSettle = setTimeout(() => {
+          resizeSettle = 0
+          resizeSoft = false
+          blurL.classList.remove('is-soft')
+          blurR.classList.remove('is-soft')
+          if (!document.hidden) play()
+        }, 220)
+      }
       const onVisible = () => {
         if (!on || video === null) return
         if (document.hidden) { try { video.pause() } catch (error) { /* ignore */ } }
         else play()
       }
       window.addEventListener('resize', onResize)
-      window.addEventListener('scroll', onResize, true)
+      window.addEventListener('scroll', schedule, true)
       document.addEventListener('visibilitychange', onVisible)
 
       // A rail collapse swaps the column for a different node; the fills then
@@ -5966,7 +6240,12 @@ function render(t) {
         rebind = window.setInterval(() => {
           if (!on) return
           const col = findColumn()
-          if (col !== watched) { watched = col }
+          // 只在列节点真的被换掉时才重做。原注释就是这个目的，但代码只赋值不判断，
+          // 于是每 1.2 秒无条件跑 place() + clearFills() —— 而 clearFills 会遍历整列
+          // 所有后代逐个 getBoundingClientRect，静置时这就是纯白烧的持续开销。
+          // 列节点内部的 DOM 变动由上面那个 MutationObserver → sync() 覆盖，不会漏。
+          if (col === watched) return
+          watched = col
           place()
           clearFills()
         }, 1200)
@@ -5978,7 +6257,8 @@ function render(t) {
         root,
         dispose: () => {
           window.removeEventListener('resize', onResize)
-          window.removeEventListener('scroll', onResize, true)
+          window.removeEventListener('scroll', schedule, true)
+          if (resizeSettle !== 0) clearTimeout(resizeSettle)
           document.removeEventListener('visibilitychange', onVisible)
           window.removeEventListener(SCENE_CHANGE_EVENT, onSceneChange)
           if (rebind !== 0) window.clearInterval(rebind)
@@ -6678,6 +6958,14 @@ function render(t) {
       }
     }
 
+    /**
+     * 仓库地址。设置卡片末尾那颗「★ Star」指向这里。
+     *
+     * 指向**本插件自己**的仓库：按钮文案是「给本插件点 Star」，而它长在赫萝的
+     * 设置卡片里。不是别的插件的仓库。
+     */
+    const HOLO_REPO_URL = 'https://github.com/1015677515/dsh-theme-holo'
+
     function createLinkCard(React) {
       const h = React.createElement
       const useCallback = React.useCallback
@@ -7273,7 +7561,41 @@ function render(t) {
           status = '还缺：' + missing.join('；') + '。'
         }
 
+        // 仓库入口放最上面：整张卡片里只有它是往外跳的，不掺在设置项中间。
+        //
+        // **它是链接，不是真的去发 star**，这点是刻意的：真发
+        // `PUT /user/starred/{owner}/{repo}` 需要一个 PAT，而这个包的前提是从不持有
+        // token —— 浏览器半拿不到，宿主半只读别的插件已经写好的东西。一个真能点星的
+        // 按钮必须先破坏这条前提。让用户在**自己的 GitHub 会话**里点，就是这颗按钮的
+        // 全部动作；它只负责把仓库页递到面前。
+        //
+        // 样式对应 cyberegg 的 `S.iconBtn`（那边 client.js:1353）。赫萝这边的等价物
+        // 是 `ghostButtonStyle`，再补三样让它表现得像按钮：display / boxSizing /
+        // textDecoration —— `<a>` 默认是行内元素、带下划线、盒模型也算 content-box，
+        // 直接套按钮样式会窄一圈还挂着下划线。
+        //
+        // 字与星用 `label-deep-diving`（主题自己的麦金：浅色 #A2701F / 深色 #E3B86A），
+        // 深浅两套下都够亮，不用另调。
+        const starLink = h('a', {
+          key: 'star',
+          href: HOLO_REPO_URL,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          title: '在 GitHub 上给本插件点 Star',
+          style: {
+            ...ghostButtonStyle,
+            display: 'inline-block',
+            boxSizing: 'border-box',
+            textDecoration: 'none',
+            textAlign: 'center',
+            color: 'var(--dsw-alias-label-deep-diving)',
+          },
+        }, '★ Star')
+
         const children = [
+          h('div', { key: 'repoRow', style: { ...rowStyle, marginTop: 0 } }, starLink),
+          h('div', { key: 'repoHint', style: { ...dimStyle, marginBottom: '14px' } },
+            '源码与更新都在 GitHub。星星由你在自己的 GitHub 会话里点。'),
           h('div', { key: 'title', style: strongStyle }, '赫萝 × 小鲸鱼挂件'),
           h('div', { key: 'status', style: { ...dimStyle, marginTop: '6px' } }, status),
         ]
@@ -8042,6 +8364,18 @@ function render(t) {
           const tags = createLogTags()
           return () => tags.dispose()
         }, 'theme-holo: transcript labels')
+
+        // Build anchor: bump CLIENT_REV whenever the browser half changes. After a
+        // refresh, `document.documentElement.dataset.holoClient` tells you whether
+        // the new bytes actually reached the browser -- without it, "still broken"
+        // and "old code still cached" look exactly the same.
+        ctx.effect(() => {
+          if (typeof document === 'undefined') return () => {}
+          document.documentElement.setAttribute('data-holo-client', CLIENT_REV)
+          return () => {
+            try { document.documentElement.removeAttribute('data-holo-client') } catch (error) { /* ignore */ }
+          }
+        }, 'theme-holo: client revision')
 
         // The companion peeking over the composer's edge.
         ctx.effect(() => {

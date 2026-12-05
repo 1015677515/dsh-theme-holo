@@ -9,7 +9,7 @@
 以及只在你开始页亮着的右栏待机画面。
 
 ![license](https://img.shields.io/badge/license-MIT-c8a04a)
-![version](https://img.shields.io/badge/version-1.0.10-c8a04a)
+![version](https://img.shields.io/badge/version-1.0.11-c8a04a)
 ![node](https://img.shields.io/badge/node-%3E%3D22-c8a04a)
 ![dsh](https://img.shields.io/badge/DSH-0.2.0--rc.1%20~%200.2.x-c8a04a)
 ![platform](https://img.shields.io/badge/DSH-Web%20GUI-c8a04a)
@@ -118,7 +118,7 @@
 | **两套配色** | 浅色羊皮纸 / 深色暖墨（深色为测试功能） |
 | **开场动画** | 12 秒 canvas 实时绘制：暗里的红眼 → 狼影描红 → 光炸开 → 标题解码 → 就绪 |
 | **浮动字标** | 「狼与香辛料」字标，位置 / 大小 / 不透明度可调，可整个关掉 |
-| **偷看的她** | 输入框边只露兜帽和一双眼，指针靠近会升起；可左右拖动 |
+| **偷看的她** | 输入框边只露兜帽和一双眼，指针靠近会升起；可左右拖动；**只在会话界面出现** |
 | **探头语音** | 点她会「疑惑」一声，探头右上角浮出中文译文（可关） |
 | **动态档案卡** | 悬停左下账户行，升起一张 Steam 式小卡 |
 | **日志标签** | 「思考 / 读取 / 运行命令」等行内标签各一档暖色 |
@@ -127,7 +127,7 @@
 | **右栏待机画面** | 只在右栏自己的开始页亮的一段动画，六片可换，一进去干活就熄；点她会应答一句 |
 | **羊皮纸便笺** | 右下角一枚麦穗环徽章，点开是一张能打字、能粘图的便笺；入口可改成顶部按钮 |
 | **会话头像** | 给会话双方各配一张头像，消息像好友聊天一样左右分列；图片在设置里上传（可选裁切）与清除，长回合里她的脸还会按间隔再露 |
-| **语音与翻译气泡** | 按钮、她、挂件、便笺徽章、待机画面各接一句台词，译文浮在探头右上角；**声音与字幕各有独立开关** |
+| **语音与翻译气泡** | 按钮、她、挂件、便笺徽章、待机画面各接一句台词，译文浮在探头右上角；**声音与字幕各有独立开关**；切到非会话界面时自动收起 |
 | **小鲸鱼联动** | 一键把两个角色 + 一条语音装进 `dsh-whale-widget`；点挂件鲸鱼也有译文气泡 |
 | **赫萝的黄昏酒馆** | 独立的 3D 互动小场景，**不随插件安装**，在设置里点「下载」才取（约 4.9 MB）。里面有赫萝讲「初次相遇」的 2D 立绘 + 木偶戏舞台演出 |
 
@@ -323,6 +323,20 @@ github:1015677515/dsh-theme-holo
 麦粒和苹果都是临时节点，动画结束即移除；金线是 SVG 路径，只在「打字且没有弹窗」时出现。
 「减少动态效果」时所有缓动系数置 1，麦粒和苹果直接不出现。
 
+**她只在会话界面出现。** 位置量的是「会话输入框卡片」，所以判据也挂在那个卡片上，两条互相独立：
+
+| 判据 | 成立条件 |
+|---|---|
+| 卡片真的在屏上 | 尺寸非零、与视口相交、祖先链上没有 `display:none` / `visibility:hidden` |
+| 侧栏没选中任何面板 | 页面上查不到 `[aria-current="page"]`——宿主用这个属性标记被选中的侧栏面板，会话本身不是面板，所以会话页上它是空的 |
+
+任一条不成立她就退场（`display: none`），台词气泡跟着一起收。重算由三条路径触发：
+`body` 子树变动、`aria-current` 属性变动、以及 400ms 的兜底心跳（结论没变不写 DOM）。
+
+> 判据写对了还得「有人来问」。早期版本里观察器「有输入框就整段早退」，而那个 `card`
+> 只是一个指向旧元素的变量——切走时输入框被卸载、`card` 仍非 null，于是重算再也不会发生，
+> 判据再正确也永不执行。改这类逻辑时先确认触发链还在。
+
 **她可以左右拖**：位置是**输入框宽度的分数**（不是像素），默认 `0.72`。
 位移不到 4px 不算拖动，照常当成「点她」；拖过了就把这次抬手产生的 click 吃掉，不会误触发语音。
 位置夹在她的中心可达范围内，插图不会跑到输入框两端之外。
@@ -440,6 +454,8 @@ github:1015677515/dsh-theme-holo
 两条都登记，悬停提示与可访问名称都能命中。
 
 **气泡锚在探头右上角并跟着她走**，见[偷看的她](#偷看的她)。点气泡立即消失。
+气泡显示期间**每一帧都会复核**「这一屏还该不该有字幕」，所以中途切到别的界面时那条会立刻收起，
+不会挂到超时才走。右栏全屏、有可见的 dialog、侧栏切到某个面板页，三种情况一律不出。
 
 **台词来源**：七条取自赫萝语音对照表（231 条，含日文原文与时长）；探头与挂件那两句的音源
 **不在表内**（波形比对确认：与 8 条源音轨的最高相关仅 0.2，属噪声水平），
@@ -654,6 +670,11 @@ Release 里的 `tavern-assets.tar.gz`（4.91 MB，62 个文件）。用 tar.gz �
 `localStorage['dsh-theme-holo.dark-defaulted']` 置为 `1`，之后不再干预。想主动用深色，
 点「开启黑夜模式」即可。
 
+**卡片最上面是一颗「★ Star」。** 它不做任何写入，只在新标签页里打开本插件的 GitHub 仓库
+（`https://github.com/1015677515/dsh-theme-holo`，带 `rel="noopener noreferrer"`）。
+字与星是主题的麦金色（浅色 `#A2701F` / 深色 `#E3B86A`）。点星本身是 GitHub 侧的动作，
+由你在自己的会话里完成——插件不持有任何 GitHub 凭据，也不该为了一个按钮去持有。
+
 > **黑夜模式未完全做好适配，请谨慎打开。** 深色下仍有若干细节按浅色调过，观感不如浅色完整。
 
 各开关的状态行文案：
@@ -849,7 +870,8 @@ Node 的 `readFileSync(..., 'utf8')` **不会**去掉 BOM，于是 `JSON.parse` 
 
 检查三件事：① profile 的 `package.json` 里 `dependencies` 和 `bundles` 两处都加了吗；
 ② `node_modules\dsh-theme-holo` 这个 junction 建了吗、指向对不对；
-③ 重启过 DSH 吗（浏览器半在启动时加载）。
+③ 刷新过页面吗（浏览器半随页面加载，不随进程启动），以及 Console 里
+`document.documentElement.dataset.holoClient` 有没有值。
 
 **Q：右栏待机画面很糊？**
 
@@ -887,7 +909,17 @@ Node 的 `readFileSync(..., 'utf8')` **不会**去掉 BOM，于是 `JSON.parse` 
 
 **Q：改了 `client.js` 没生效？**
 
-浏览器半在启动时加载，需要重启 DSH。
+浏览器半随页面加载，**刷新页面就够**，不需要重启 DSH。宿主给客户端模块的响应头是
+`Cache-Control: immutable`（一年），靠 URL 里的内容修订号做缓存失效，所以换字节就换 URL。
+
+先确认跑的是不是新代码——刷新后在 Console 查：
+
+```js
+document.documentElement.dataset.holoClient   // 期望值见 client.js 的 CLIENT_REV
+```
+
+拿得到就没问题（那问题在代码逻辑，不在缓存）；拿不到就 Ctrl+Shift+R 硬刷新一次。
+改 `index.js` 则相反，**必须重启 DSH**。
 
 **Q：能从旧版本升级吗？**
 
@@ -982,15 +1014,17 @@ DSH 的插件加载是全有或全无的，为一条装饰性路由把整个客�
 | 窗口顶部的「应用 / 编辑」菜单 | 那是 Electron 的原生菜单栏（Windows 由系统绘制），不在页面 DOM 里，页面侧插件无法上色 |
 | 深色下装饰不见了 | 有意为之 |
 | 右栏待机画面只在右栏开始页 | 有意为之；它会临时清掉右栏面板与列的底色，收盘面时还原。宿主改 DOM 层级时这几处选择器要重新对齐 |
-| 改 `client.js` 要重启 | 浏览器半在启动时加载 |
+| 改 `client.js` 刷新页面即可 | 浏览器半走 `dsh.client` 模块下发，请求 URL 带内容修订号做缓存失效，不需要重启 DSH。**刷新后在 Console 查 `document.documentElement.dataset.holoClient`**——拿到 `1.0.11-peek-gate` 才算新字节真的进了浏览器；拿不到就是缓存没失效，硬刷新一次再看 |
+| 改 `index.js` 要重启 | 宿主半在进程启动时加载，且静态路由的响应头是 `immutable`（一年）——不重启既拿不到新代码，也改不了缓存策略 |
 | 联动依赖挂件自身的接口 | 用的是 `dsh-whale-widget` 的 `/dsh-whale/roles.json` 与 `audio.json`，挂件改接口时这一处要跟着改 |
 | 联动导入后要手动刷新 | 挂件每个页面加载只读一次角色列表，本插件只负责把按钮给出来 |
-| 依赖 Harness 的类名 / 结构 | 偷看层依赖输入框卡片的位置测量；日志标签依赖 `span[class*="_title_"]`；档案卡依赖 `[aria-label="账号菜单"]`；麦田依赖侧栏列。Harness 大改版时这几处可能需要重新对齐 |
+| 依赖 Harness 的类名 / 结构 | 偷看层依赖输入框卡片的位置测量；**探头与字幕还依赖侧栏面板的 `[aria-current="page"]` 标记**——宿主若改用别的标记方式，「切到非会话界面就退场」会失效；日志标签依赖 `span[class*="_title_"]`；档案卡依赖 `[aria-label="账号菜单"]`；麦田依赖侧栏列。Harness 大改版时这几处可能需要重新对齐 |
 | 没有侧栏就没有麦田 | 窄布局会把侧栏整个收掉，此时不挂空节点、也不报错 |
+| 拖窗口时右栏的磨砂会短暂消失 | 刻意降载：resize 期间摘掉背板 `backdrop-filter`、暂停待机视频，静下来 220ms 补回。滚动时不这么做——长会话一直在滚，照做会把磨砂一直按在关闭状态 |
 | 新增素材要同时改白名单 | 路由只送 `index.js` 里 `ALLOW` 点名的文件。往 `assets/`、`素材/`、`素材/动画/` 里加了新文件却没加进 `ALLOW`，页面会 404 而不是自动生效 |
 | 待机画面看着糊，多半是 wallpaper 插件的雾化 | 调低雾化强度即可缓解。见[右栏待机画面](#右栏待机画面)末段 |
 | 待机画面的点击热区要避开模态 | 热区浮在内容之上，有 `[role="dialog"]` / `[aria-modal="true"]` 的模态打开时它会隐藏。宿主改了模态的标记方式，这一处要跟着改 |
-| 新增语音素材要重启 DSH | 与改 `client.js` 同理：白名单在宿主进程启动时读取，不重启就是 404、**有画面没声音** |
+| 新增语音素材要重启 DSH | 与改 `index.js` 同理：`ALLOW` 白名单在宿主进程启动时读取，不重启就是 404、**有画面没声音** |
 | 语音台词以对照表为准 | 七条取自对照表；探头与挂件那两句的音源不在表内，台词由用户口述，不做推测 |
 
 ---
@@ -1077,7 +1111,7 @@ else is untouched.
 | **Two palettes** | Light parchment «Harvest Dawn» and dark «Starry Field» (dark is a test feature) |
 | **Intro animation** | 12 seconds drawn live on canvas: red eyes in the dark → wolf outline traced in red → light burst → title decodes → ready |
 | **Draggable wordmark** | The "Spice and Wolf" mark; position, size and opacity adjustable, can be turned off entirely |
-| **Peeking Holo** | Only a hood and a pair of eyes at the composer edge; rises when the pointer approaches, draggable left and right |
+| **Peeking Holo** | Only a hood and a pair of eyes at the composer edge; rises when the pointer approaches, draggable left and right; appears on the conversation screen only |
 | **Peek voice** | Clicking her plays a puzzled sound and floats the Chinese caption above her right shoulder (can be muted) |
 | **Profile mini-card** | Hover the bottom-left account row to raise a Steam-style card |
 | **Log tags** | Inline tags such as "Thinking / Reading / Running command" each get a warm tone |
@@ -1085,7 +1119,7 @@ else is untouched.
 | **Plugin cover banner** | A 1920×620 banner at the top of this plugin's page in the plugin manager |
 | **Right-rail standby** | An animation that only lights up on the right rail's own start page, six clips to choose from plus a `关闭动画` off option, fades out once you start working; clicking her plays a line |
 | **Parchment note pad** | A wheat-ring badge in the corner opens a pad you can type into and paste images onto; the entry can be moved to a toolbar button |
-| **Voice & captions** | Nine lines wired to buttons, the peeker, the whale widget, the note-pad badge and the standby plate, each with a Chinese caption bubble |
+| **Voice & captions** | Nine lines wired to buttons, the peeker, the whale widget, the note-pad badge and the standby plate, each with a Chinese caption bubble; captions retract as soon as you leave the conversation screen |
 | **Whale widget link** | One click installs two roles plus one voice line into `dsh-whale-widget` |
 | **Holo's Tavern** | A separate 3D interactive scene, **not installed with the plugin** — grab it from the settings card (~4.9 MB). Inside: a 2D live portrait and a string-puppet stage retelling the first meeting |
 
