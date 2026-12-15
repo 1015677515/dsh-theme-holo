@@ -470,7 +470,7 @@ html body:not([data-ds-dark-theme]) [role="dialog"] {
    empty-state notes -- and a role selector turned every one of them into a
    floating card. The toast's own colours already come from the palette
    (--dsw-alias-toast-bg / -label); this only adds the gold hairline. */
-html body:not([data-ds-dark-theme]) [class*="_toast_"] {
+html body:not([data-ds-dark-theme]) :is([class*="_toast_"], [role="alert"][class$="_toast"]) {
   border: .5px solid rgba(224, 174, 92, .42);
   box-shadow: 0 14px 34px rgba(58, 38, 18, .22);
 }
@@ -2736,7 +2736,9 @@ html[data-windows-titlebar] body:has(> #horo-boot) {
       }
 
       const scan = (root) => {
-        for (const el of root.querySelectorAll('span[class*="_title_"]')) {
+        // Newer CSS Modules put the hash first. Limit suffix matches to
+        // disclosure rows so ordinary titles elsewhere keep their own colour.
+        for (const el of root.querySelectorAll('span[class*="_title_"], [data-disclosure-header] span:is([class$="_title"], [class*="_title "])')) {
           if (el.dataset.horoKind) continue
           const text = (el.textContent || '').trim()
           if (text.length === 0 || text.length > 8) continue

@@ -8,7 +8,7 @@
 
 | 项 | 要求 | 说明 |
 | --- | --- | --- |
-| DeepSeek Harness | `>=0.2.0-rc.1 <0.3.0-0` | 用了 `webServer` 路由、`theme.overrideTokens`、`slots` 等接口，低于此版本会静默不生效 |
+| DeepSeek Harness | 0.2.x（从 `0.2.0-rc.1` 起）或 0.3.x（从 `0.3.0-rc.2` 起） | DSH 启动时按 `engines.dsh` 检查版本，跳过不兼容的插件 |
 | Node.js | `>=22` | DSH 自带运行时即满足 |
 | 操作系统 | Windows / macOS / Linux | 已在 Windows 11 + DSH 0.2.1-rc.2 实测 |
 | 磁盘 | 约 16 MB | 其中素材约 15 MB（`素材/动画/` 六段视频 12.9 MB） |

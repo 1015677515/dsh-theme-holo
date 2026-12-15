@@ -11,7 +11,7 @@
 ![license](https://img.shields.io/badge/license-MIT-c8a04a)
 ![version](https://img.shields.io/badge/version-1.0.6-c8a04a)
 ![node](https://img.shields.io/badge/node-%3E%3D22-c8a04a)
-![dsh](https://img.shields.io/badge/DSH-0.2.0--rc.1%20~%200.2.x-c8a04a)
+![dsh](https://img.shields.io/badge/DSH-0.2.x%20%2F%200.3.x-c8a04a)
 ![platform](https://img.shields.io/badge/DSH-Web%20GUI-c8a04a)
 
 ---
@@ -121,7 +121,7 @@
 
 | 项 | 要求 | 说明 |
 | --- | --- | --- |
-| DeepSeek Harness | `>=0.2.0-rc.1 <0.3.0-0` | 用了 `webServer` 路由、`theme.overrideTokens`、`slots` 等接口；低于此版本会静默不生效，不报错 |
+| DeepSeek Harness | 0.2.x（从 `0.2.0-rc.1` 起）或 0.3.x（从 `0.3.0-rc.2` 起） | DSH 启动时按 `engines.dsh` 检查版本，跳过不兼容的插件 |
 | Node.js | `>=22` | DSH 自带运行时即满足 |
 | 操作系统 | Windows / macOS / Linux | 已在 Windows 11 + DSH `0.2.1-rc.2` 实测 |
 | 磁盘空间 | 约 21 MB | 其中素材约 15 MB（`素材/动画/` 六段视频占 12.6 MB）。**酒馆不在此列** —— 它要另外下载约 4.9 MB，不加不减就是 21 MB |
@@ -131,22 +131,23 @@
 这些版本约束同时写进了 `package.json`：
 
 ```jsonc
-"engines": { "node": ">=22", "dsh": ">=0.2.0-rc.1 <0.3.0-0" },
+"engines": { "node": ">=22", "dsh": "^0.2.0-rc.1 || ^0.3.0-rc.2" },
 "dsh": {
   "compatibility": {
-    "dsh": ">=0.2.0-rc.1 <0.3.0-0",
+    "dsh": "^0.2.0-rc.1 || ^0.3.0-rc.2",
     "dshReleases": {
       "0.2.0-rc.1": "compatible",
       "0.2.0-rc.2": "compatible",
       "0.2.1-alpha.5": "compatible",
       "0.2.1-rc.1": "compatible",
-      "0.2.1-rc.2": "compatible"
+      "0.2.1-rc.2": "compatible",
+      "0.3.0-rc.2": "compatible"
     }
   }
 }
 ```
 
-`dshReleases` 是逐个版本标注的兼容表——与 `dsh-cost-meter` 等官方插件的写法一致。
+`dshReleases` 记录已核对的版本。DSH 实际加载时以 `engines.dsh` 为准，预发布版本也参与匹配。
 
 ---
 
@@ -1123,7 +1124,7 @@ stage; the right half is a 2D live portrait of Horo telling the story.
 
 | Item | Requirement |
 | --- | --- |
-| DeepSeek Harness | `>=0.2.0-rc.1 <0.3.0-0` |
+| DeepSeek Harness | 0.2.x from `0.2.0-rc.1` or 0.3.x from `0.3.0-rc.2` |
 | Node.js | `>=22` |
 | OS | Windows / macOS / Linux (tested on Windows 11 with DSH `0.2.1-rc.2`) |
 | Disk | ~21 MB (the `素材/` sources are ~15 MB, six scene videos alone are 12.6 MB). **The tavern is not included** — it adds ~4.9 MB on top |
