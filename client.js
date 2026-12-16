@@ -791,7 +791,7 @@ html body:not([data-ds-dark-theme])::after {
 }
 
 /* ---- decorations retire with the skin -------------------------------- */
-html body[data-ds-dark-theme] [id^="holo-"],
+html body[data-ds-dark-theme] [id^="holo-"]:not(#holo-boot),
 html body[data-ds-dark-theme] .holo-grain,
 html body[data-ds-dark-theme] .holo-apple { display: none !important; }
 
@@ -2728,7 +2728,7 @@ function render(t) {
      * 这时「现象还在」会被误判成「修了没用」，白折腾一轮。刷新后在 Console 查
      * `document.documentElement.dataset.holoClient`，先确认拿到的是新串。
      */
-    const CLIENT_REV = '2026-12-16-dsh03b'
+    const CLIENT_REV = '2026-12-16-dsh03c'
 
     /* ── 轻量性能探针，默认关闭 ────────────────────────────────────────────
        在 Console 里跑 __holoPerf(true)（或把 localStorage 的
