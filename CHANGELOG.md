@@ -1,5 +1,22 @@
 # 更新记录
 
+## 1.0.13 — 2026-12-16
+
+### 修复
+
+- **开场动画「只有声没有画面」。** 宿主窗口被隐藏/遮挡/后台节流时
+  requestAnimationFrame 会暂停而音频仍在播放，画面停在第一帧（纯黑）。
+  动画时钟改为 rAF + 定时器双驱动（rAF 150ms 未推进时由 100ms 定时器继续 seek）；
+  `#holo-boot` 增加 `intro.jpg` 封面背景兜底，canvas 没画出来的那一帧也显示画面。
+
+### 新增（来自会话 session-8fd73ba4）
+
+- `custom/branding/`：赫萝应用图标（`holo-tileE.ico` / `holo-tray.ico` /
+  `holo-tileE-512.png` 等）、`reapply-icon.ps1`（重打 exe / 托盘 / icon.png /
+  快捷方式图标，修掉了旧脚本托盘自拷贝的 bug）、以及 `@local/brand-holo`
+  侧栏品牌插件源码（赫萝头像 + 赫萝 / 狼与香辛料 / Spice and Wolf）。
+- 根目录 `CUSTOMIZATIONS.md`：相对上游 v1.0.11 的完整更新清单。
+
 ## 1.0.12 — 2026-12-16
 
 ### 适配

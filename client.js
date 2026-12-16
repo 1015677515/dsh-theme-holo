@@ -519,7 +519,7 @@ html body:not([data-ds-dark-theme]) #holo-boot {
   z-index: 2147483003;
   overflow: hidden;
   pointer-events: none;
-  background: #000;
+  background: #000 url("${ASSET_BASE}intro.jpg") center / cover no-repeat;
   opacity: 1;
   transition: opacity .55s ease;
 }
@@ -593,7 +593,7 @@ html body:not([data-ds-dark-theme]) #holo-boot .boot-skip:hover {
   z-index: 2147483003;
   overflow: hidden;
   pointer-events: none;
-  background: #000;
+  background: #000 url("${ASSET_BASE}intro.jpg") center / cover no-repeat;
   opacity: 1;
   transition: opacity .55s ease;
 }
@@ -2491,11 +2491,15 @@ function render(t) {
       let start = 0
       let done = false
       let timer = 0
+      let fallback = 0
+      let lastStep = 0
 
       const finish = () => {
         if (done) return
         done = true
         cancelAnimationFrame(raf)
+        window.clearInterval(fallback)
+        fallback = 0
         audio.pause()
         root.classList.add('is-leaving')
         // Stop swallowing clicks the moment the reel is over: the fade takes
@@ -2510,21 +2514,30 @@ function render(t) {
         }, 660)
       }
 
-      const tick = (now) => {
-        if (done || scene === null) return
-        const elapsed = (now - start) / 1000
+      // One clock step shared by rAF and the timer fallback. rAF alone can be
+      // throttled or paused by the host (hidden/occluded window, background
+      // throttling): the score would keep playing while the canvas stays on
+      // frame 0 (pure black). The interval below keeps the reel moving then.
+      const advance = () => {
+        if (done || scene === null) return false
+        const elapsed = (performance.now() - start) / 1000
         const t = Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0
         try {
           scene.seek(Math.min(t, scene.duration - 0.001))
         } catch (error) {
           if (typeof window !== 'undefined') window.__holoIntroTickError = String(error && error.stack || error)
           finish()
-          return
+          return false
         }
         if (t >= scene.duration) {
           finish()
-          return
+          return false
         }
+        lastStep = performance.now()
+        return true
+      }
+      const tick = () => {
+        if (!advance()) return
         raf = requestAnimationFrame(tick)
       }
 
@@ -2552,7 +2565,17 @@ function render(t) {
           return
         }
         start = performance.now()
+        lastStep = performance.now()
         raf = requestAnimationFrame(tick)
+        // Fallback driver: only steps when rAF has not stepped for 150ms.
+        fallback = window.setInterval(() => {
+          if (done || scene === null) {
+            window.clearInterval(fallback)
+            fallback = 0
+            return
+          }
+          if (performance.now() - lastStep > 150) advance()
+        }, 100)
         if (soundOn) {
           audio.currentTime = 0
           audio.play().catch(() => {
@@ -2615,6 +2638,8 @@ function render(t) {
         dispose() {
           done = true
           cancelAnimationFrame(raf)
+          window.clearInterval(fallback)
+          fallback = 0
           window.clearTimeout(timer)
           audio.pause()
           document.removeEventListener('pointerdown', skip, true)
@@ -2703,7 +2728,7 @@ function render(t) {
      * 这时「现象还在」会被误判成「修了没用」，白折腾一轮。刷新后在 Console 查
      * `document.documentElement.dataset.holoClient`，先确认拿到的是新串。
      */
-    const CLIENT_REV = '2026-12-16-dsh03'
+    const CLIENT_REV = '2026-12-16-dsh03b'
 
     /* ── 轻量性能探针，默认关闭 ────────────────────────────────────────────
        在 Console 里跑 __holoPerf(true)（或把 localStorage 的

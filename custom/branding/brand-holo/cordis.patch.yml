@@ -1,0 +1,3 @@
+- insert:
+    - id: brand-holo
+      name: '@local/brand-holo'
