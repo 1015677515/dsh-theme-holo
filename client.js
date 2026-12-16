@@ -119,7 +119,7 @@ window.__ModuleLoader__.load({
       '--dsw-specific-sidebar-fill': '#F6EFE0',
       '--dsw-specific-sidebar-nav-item-active': '#F0E2C9',
       '--dsw-specific-sidebar-nav-item-active-accent': '#F3E2BF',
-      '--dsw-specific-sidebar-nav-item-hover': '#F4E9D7',
+      '--dsw-alias-interactive-bg-hover': '#F4E9D7',
       '--dsw-specific-tip': '#F2E6D2',
       '--dsw-specific-bubble': '#F8EDD8',
       '--dsw-specific-bubble-highlight': '#F1DFBE',
@@ -233,7 +233,7 @@ window.__ModuleLoader__.load({
       '--dsw-specific-sidebar-fill': 'rgba(14,11,7,.16)',
       '--dsw-specific-sidebar-nav-item-active': '#2A2118',
       '--dsw-specific-sidebar-nav-item-active-accent': '#3A2D1D',
-      '--dsw-specific-sidebar-nav-item-hover': '#241C14',
+      '--dsw-alias-interactive-bg-hover': '#241C14',
       '--dsw-specific-tip': '#2A2118',
       '--dsw-specific-bubble': '#2A2118',
       '--dsw-specific-bubble-highlight': '#392C1D',
@@ -2649,7 +2649,15 @@ function render(t) {
       }
 
       const scan = (root) => {
-        for (const el of root.querySelectorAll('span[class*="_title_"]')) {
+        // 角色标签由 TextShimmer 渲染成带 CSS-module `title` 类的 <span>。
+        // DSH 0.2 的类名是 `_title_<hash>`；0.2.2-rc.2 起（含 0.3）是
+        // `<hash>_title`。两种后缀/前缀都认，升级后标签分类不再失配。
+        for (const el of root.querySelectorAll('span[class]')) {
+          let titled = false
+          for (const cls of el.classList) {
+            if (cls.endsWith('_title') || cls.startsWith('_title_')) { titled = true; break }
+          }
+          if (!titled) continue
           if (el.dataset.holoKind) continue
           const text = (el.textContent || '').trim()
           if (text.length === 0 || text.length > 8) continue
@@ -2695,7 +2703,7 @@ function render(t) {
      * 这时「现象还在」会被误判成「修了没用」，白折腾一轮。刷新后在 Console 查
      * `document.documentElement.dataset.holoClient`，先确认拿到的是新串。
      */
-    const CLIENT_REV = '2026-12-01-perf2'
+    const CLIENT_REV = '2026-12-16-dsh03'
 
     /* ── 轻量性能探针，默认关闭 ────────────────────────────────────────────
        在 Console 里跑 __holoPerf(true)（或把 localStorage 的
@@ -7603,7 +7611,7 @@ function render(t) {
         if (error !== '') {
           children.push(h('div', {
             key: 'error',
-            style: { ...dimStyle, marginTop: '6px', color: 'var(--dsw-alias-label-danger, #B4432F)' },
+            style: { ...dimStyle, marginTop: '6px', color: 'var(--dsw-alias-label-error, #B4432F)' },
           }, error))
         }
         const enabled = !busy && state !== null && state.present
@@ -8235,7 +8243,7 @@ function render(t) {
         if (avatarError !== '') {
           children.push(h('div', {
             key: 'avatarError',
-            style: { ...dimStyle, marginTop: '6px', color: 'var(--dsw-alias-label-danger, #B4432F)' },
+            style: { ...dimStyle, marginTop: '6px', color: 'var(--dsw-alias-label-error, #B4432F)' },
           }, avatarError))
         }
 

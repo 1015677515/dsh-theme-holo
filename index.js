@@ -412,6 +412,9 @@ export function apply(ctx) {
   const claim = (basePath, baseDir, allowed, label) => webServer.register({
     kind: 'prefix',
     path: basePath,
+    // DSH 0.2.2-rc.2 起路由默认要求认证。这里的素材是只读公开资源，
+    // 显式声明 anonymous 才能保持旧版行为，浏览器里 <img>/CSS url() 也照常取到。
+    auth: 'anonymous',
     handler: (req, res) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.statusCode = 405
@@ -468,6 +471,7 @@ export function apply(ctx) {
     // 独立前缀，不挂在 TAVERN_BASE 下面：/holo-tavern/* 由下面的静态路由
     // 整段接管，它的白名单会把这个内部端点判成 404。两者互不重叠最省心。
     path: BASE_URL_PATH,
+    auth: 'anonymous',
     handler: (req, res) => {
       let url = ''
       try {
@@ -492,6 +496,7 @@ export function apply(ctx) {
   const tavernRoute = webServer.register({
     kind: 'prefix',
     path: TAVERN_BASE,
+    auth: 'anonymous',
     handler: (req, res) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.statusCode = 405
@@ -551,6 +556,8 @@ export function apply(ctx) {
   const installRoute = webServer.register({
     kind: 'prefix',
     path: INSTALL_PATH,
+    // 会写盘（下载并解压素材），保持需要认证。
+    auth: 'required',
     handler: async (req, res) => {
       const send = (code, obj) => {
         res.statusCode = code
@@ -657,6 +664,7 @@ export function apply(ctx) {
   const statusRoute = webServer.register({
     kind: 'prefix',
     path: STATUS_PATH,
+    auth: 'anonymous',
     handler: async (req, res) => {
       const send = (code, obj) => {
         res.statusCode = code
@@ -700,6 +708,8 @@ export function apply(ctx) {
   const avatarRoute = webServer.register({
     kind: 'prefix',
     path: AVATAR_BASE,
+    // 支持 POST 导入 / DELETE 清除，会写盘，需要认证。
+    auth: 'required',
     handler: async (req, res) => {
       const send = (code, obj) => {
         res.statusCode = code

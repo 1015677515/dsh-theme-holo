@@ -1,5 +1,22 @@
 # 更新记录
 
+## 1.0.12 — 2026-12-16
+
+### 适配
+
+- **升级兼容 DSH 0.3.0-rc.2。** `engines.dsh` 从 `>=0.2.0-rc.1 <0.3.0-0` 改为
+  `>=0.3.0-rc.2 <0.4.0-0`，`dsh.compatibility` 同步更新。
+- **宿主路由按 0.3 的准入规则显式声明。** 素材 / 链接 / 待机动画 / 酒馆 / 状态 /
+  基础地址这些只读路由声明 `auth: 'anonymous'`（0.2.2-rc.2 起默认要求认证）；
+  会写盘的酒馆安装与会话头像路由声明 `auth: 'required'`。
+- **日志标签分类适配新的 CSS-module 类名。** 0.2.2-rc.2 起类名由
+  `_title_<hash>` 变为 `<hash>_title`，选择器改为同时识别两种格式，
+  「思考 / 读取 / 运行命令 / 工具调用 / 写入 / 编辑」的着色恢复生效。
+- **token 对齐。** 已被 0.3 移除的 `--dsw-specific-sidebar-nav-item-hover`
+  映射为 `--dsw-alias-interactive-bg-hover`；`--dsw-alias-label-danger`
+  改为 `--dsw-alias-label-error`。
+- 客户端缓存锚点 `CLIENT_REV` 换新，刷新后即可拿到新字节。
+
 ## 1.0.11 — 2026-12-05
 
 ### 新增
