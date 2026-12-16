@@ -19,6 +19,10 @@ import { mkdir, rename, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, extname, join, normalize, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import net from 'node:net'
+import tls from 'node:tls'
+import https from 'node:https'
+import { execFileSync } from 'node:child_process'
 
 /* tar.gz 解包与路径校验。抽成独立模块是为了让测试能 import 真函数，
  * 而不是用正则从本文件里"抠"函数体（那种做法一改缩进就假失败）。 */
@@ -401,6 +405,136 @@ async function serveFile(req, res, file, cacheControl) {
 }
 
 /** Host plugin body: claim the artwork routes for as long as this fiber lives. */
+/**
+ * Proxy support for the tavern asset download.
+ *
+ * On machines where GitHub's release asset CDN
+ * (release-assets.githubusercontent.com) is only reachable through the
+ * Windows system proxy (Clash / v2ray / ...), Node's built-in fetch (undici)
+ * does NOT read the Windows proxy settings and tries a direct connection —
+ * it fails with UND_ERR_CONNECT_TIMEOUT while browsers (system proxy) open
+ * GitHub fine. We read HTTPS_PROXY / ALL_PROXY first, then the Windows
+ * registry ProxyEnable / ProxyServer values, and tunnel through HTTP CONNECT
+ * using only node:net / node:tls / node:https.
+ */
+function detectProxy() {
+  for (const k of ['HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy', 'HTTP_PROXY', 'http_proxy']) {
+    const v = process.env[k]
+    if (typeof v === 'string' && /^https?:\/\//i.test(v)) return v
+  }
+  if (process.platform === 'win32') {
+    try {
+      const out = execFileSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'], { encoding: 'utf8', windowsHide: true })
+      if (!/ProxyEnable\s+REG_DWORD\s+0x1/i.test(out)) return ''
+      const m = out.match(/ProxyServer\s+REG_SZ\s+([^\r\n]+)/)
+      if (!m) return ''
+      let server = m[1].trim()
+      if (server.includes('=')) {
+        const map = Object.fromEntries(server.split(';').map((kv) => kv.split('=')))
+        server = map.https || map.http || ''
+      }
+      if (!server) return ''
+      return /^https?:\/\//i.test(server) ? server : 'http://' + server
+    } catch (error) { /* registry unavailable */ }
+  }
+  return ''
+}
+
+function fetchViaProxy(target, proxyStr, hops = 0) {
+  return new Promise((resolve, reject) => {
+    if (hops > 5) { reject(new Error('代理重定向次数过多')); return }
+    let targetUrl
+    try { targetUrl = new URL(target) } catch (error) { reject(error); return }
+    if (targetUrl.protocol !== 'https:') { reject(new Error('代理只支持 https 目标')); return }
+    let proxy
+    try { proxy = new URL(proxyStr) } catch (error) { reject(new Error('代理地址无效：' + proxyStr)); return }
+    const proxyPort = Number(proxy.port) || (proxy.protocol === 'https:' ? 443 : 80)
+    const sock = net.connect(proxyPort, proxy.hostname)
+    let settled = false
+    let ser = null
+    const cleanup = () => {
+      try { sock.destroy() } catch (e) { /* ignore */ }
+      if (ser !== null) { try { ser.destroy() } catch (e) { /* ignore */ } }
+    }
+    const fail = (error) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(error)
+    }
+    sock.setTimeout(30000, () => fail(new Error('代理连接超时')))
+    sock.once('error', fail)
+    sock.once('connect', () => {
+      sock.write('CONNECT ' + targetUrl.hostname + ':443 HTTP/1.1\r\nHost: ' + targetUrl.hostname + ':443\r\n\r\n')
+      let buf = Buffer.alloc(0)
+      const onData = (chunk) => {
+        buf = Buffer.concat([buf, chunk])
+        const idx = buf.indexOf('\r\n\r\n')
+        if (idx === -1) return
+        sock.removeListener('data', onData)
+        sock.setTimeout(0)
+        const head = buf.subarray(0, idx).toString('latin1')
+        if (!/^HTTP\/1\.[01] 200/.test(head)) { fail(new Error('代理 CONNECT 失败：' + head.split('\r\n')[0])); return }
+        const rest = buf.subarray(idx + 4)
+        if (rest.length > 0) sock.unshift(rest)
+        ser = tls.connect({ socket: sock, servername: targetUrl.hostname })
+        ser.setTimeout(30000, () => fail(new Error('目标站点响应超时')))
+        ser.once('error', fail)
+        ser.once('secureConnect', () => {
+          ser.write(
+            'GET ' + targetUrl.pathname + targetUrl.search + ' HTTP/1.1\r\n' +
+            'Host: ' + targetUrl.hostname + '\r\n' +
+            'User-Agent: dsh-theme-holo\r\n' +
+            'Accept: */*\r\n' +
+            'Connection: close\r\n\r\n'
+          )
+        })
+        let raw = Buffer.alloc(0)
+        ser.on('data', (chunk) => { raw = Buffer.concat([raw, chunk]) })
+        ser.on('end', () => {
+          if (settled) return
+          const end = raw.indexOf('\r\n\r\n')
+          if (end === -1) { fail(new Error('目标响应格式错误')); return }
+          const lines = raw.subarray(0, end).toString('latin1').split('\r\n')
+          const status = Number((lines[0] || '').split(' ')[1] || 0)
+          const hdr = {}
+          for (let i = 1; i < lines.length; i++) {
+            const q = lines[i].indexOf(':')
+            if (q > 0) hdr[lines[i].slice(0, q).trim().toLowerCase()] = lines[i].slice(q + 1).trim()
+          }
+          if (status >= 300 && status < 400 && hdr.location) {
+            const next = new URL(hdr.location, targetUrl).href
+            settled = true
+            cleanup()
+            resolve(fetchViaProxy(next, proxyStr, hops + 1))
+            return
+          }
+          if (status !== 200) { fail(new Error('下载失败：HTTP ' + status)); return }
+          let body = raw.subarray(end + 4)
+          if (/chunked/i.test(hdr['transfer-encoding'] || '')) {
+            const out = []
+            let pos = 0
+            for (;;) {
+              const lineEnd = body.indexOf('\r\n', pos)
+              if (lineEnd === -1) break
+              const size = parseInt(body.subarray(pos, lineEnd).toString('latin1').split(';')[0].trim(), 16)
+              if (!Number.isFinite(size) || size === 0) break
+              const start = lineEnd + 2
+              out.push(body.subarray(start, start + size))
+              pos = start + size + 2
+            }
+            body = Buffer.concat(out)
+          }
+          settled = true
+          try { sock.destroy() } catch (e2) { /* ignore */ }
+          resolve(Buffer.from(body))
+        })
+      }
+      sock.on('data', onData)
+    })
+  })
+}
+
 export function apply(ctx) {
   const webServer = ctx.webServer
   if (!webServer || typeof webServer.register !== 'function') return () => {}
@@ -572,13 +706,30 @@ export function apply(ctx) {
       }
 
       try {
-        // 1) 下载
-        const r = await fetch(ASSET_URL, { redirect: 'follow' })
-        if (!r.ok) {
-          send(502, { ok: false, error: '下载失败：HTTP ' + r.status })
+        // 1) 下载：系统代理优先（Node 的 fetch 不读 Windows 代理），失败再直连
+        let gz = null
+        const proxy = detectProxy()
+        let lastError = null
+        const tries = proxy ? ['proxy', 'direct'] : ['direct']
+        for (const mode of tries) {
+          try {
+            if (mode === 'proxy') {
+              gz = await fetchViaProxy(ASSET_URL, proxy)
+            } else {
+              const r = await fetch(ASSET_URL, { redirect: 'follow', signal: AbortSignal.timeout(30000) })
+              if (!r.ok) { lastError = new Error('下载失败：HTTP ' + r.status); continue }
+              gz = Buffer.from(await r.arrayBuffer())
+            }
+            lastError = null
+            break
+          } catch (error) {
+            lastError = error
+          }
+        }
+        if (lastError !== null || gz === null) {
+          send(502, { ok: false, error: '下载失败：' + String(lastError && lastError.message ? lastError.message : lastError) + (proxy ? '' : '（直连，未检测到系统代理；可设置 HTTPS_PROXY 环境变量）') })
           return
         }
-        const gz = Buffer.from(await r.arrayBuffer())
 
         // 2) 解压
         const { gunzipSync } = await import('node:zlib')

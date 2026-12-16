@@ -1,5 +1,18 @@
 # 更新记录
 
+## 1.0.15 — 2026-12-16
+
+### 修复
+
+- **系统代理下「下载酒馆」失败（`下载失败：fetch failed`）。** 宿主半用 Node 内置
+  fetch 直连 GitHub Release 的 CDN（release-assets.githubusercontent.com），而
+  Node fetch 不读取 Windows 系统代理设置（Clash / v2ray 等只配了系统代理时），
+  直连会 `UND_ERR_CONNECT_TIMEOUT`。下载改为**代理优先**：依次读
+  `HTTPS_PROXY` / `ALL_PROXY` 环境变量或 Windows 注册表 `ProxyEnable` /
+  `ProxyServer`，用 `node:net` + `node:tls` 走 HTTP CONNECT 隧道手动发 GET
+  （跟随 302、支持 chunked，零新依赖）；代理不可用时回退直连。失败信息里会带上
+  直连 / 代理的具体原因。
+
 ## 1.0.14 — 2026-12-16
 
 ### 修复
