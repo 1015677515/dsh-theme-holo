@@ -1,6 +1,6 @@
 {
   "name": "dsh-theme-holo",
-  "version": "1.0.17",
+  "version": "1.0.18",
   "type": "module",
   "description": "《狼与香辛料》赫萝主题：浅色「麦秋晨光」与深色「星夜麦田」两套暖色皮肤，附带开场动画、动态档案卡、日志标签分类、右栏待机动画与可拖动探头。",
   "icon": "assets/icon-market.jpg",
@@ -47,7 +47,6 @@
     "素材/赫萝语音.WAV",
     "素材/动画",
     "locale",
-    "custom",
     "CUSTOMIZATIONS.md",
     "cordis.patch.yml",
     "README.md",

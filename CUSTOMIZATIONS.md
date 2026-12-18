@@ -25,39 +25,14 @@
   宿主窗口被隐藏/遮挡/后台节流时 rAF 会暂停而音频仍在播放，定时器驱动保证画面仍会推进（额外兜底）。
 - `finish()` / `dispose()` 同步清理定时器。
 
-## 3. 应用图标（来自会话 `session-8fd73ba4-b0fd-4555-a17b-4fa47d212384`）
+## 3. 应用图标与侧栏品牌：已迁到独立仓库（1.0.18 起不再随本 fork 携带）
 
-素材由 `C:\Users\11431\Desktop\赫萝.jpg` 加工：抠图、圆角 tile、多尺寸（16/20/24/32/40/48/64/96/128/256）切片。
+应用图标（程序/托盘/窗口 PNG/快捷方式 + 重打脚本）和侧栏品牌插件最初在 1.0.12–1.0.13 时放在本仓库 `custom/branding/`；后来它们独立发布为公开仓库并继续在那边迭代，本仓库里的只是旧副本，1.0.18 起已删除，统一维护在：
 
-- `custom/branding/app-icon/holo-tileE.ico` — 主程序/快捷方式图标
-- `custom/branding/app-icon/holo-tray.ico` — 托盘图标
-- `custom/branding/app-icon/holo-tileE-512.png` — 512px 图标（同时用作 `resources/icon.png`）
-- `custom/branding/scripts/reapply-icon.ps1` — 一键重打脚本：
-  1. 用 rcedit 把 Holo 图标写入 `DeepSeek Harness.exe`（先打副本、自检可执行再替换，原 exe 备份为 `DeepSeek Harness.exe.orig`）
-  2. 替换 `resources/tray.ico`、`resources/icon.png`（首次备份 `.orig`）
-  3. 改写开始菜单 / 桌面 / 任务栏固定项的 `.lnk` 的 `IconLocation` 指向 `holo-tileE.ico`
-  4. `ie4uinit -show` 刷新图标缓存
-- 修复了旧脚本里 `Copy-Item $tray -Destination $tray`（源=目标，托盘图标实际没换）的 bug。
-- **DSH 升级/重装会覆盖这些文件，图标变回小鲸鱼后重跑一次脚本即可，然后完全退出重启 DSH。**
+**https://github.com/mwell3671/dsh-brand-holo**
 
-用法（rcedit 不在 PATH 时用 `-Rcedit` 指定）：
+- 图标素材：`icons/`（`holo-tileE.ico`、`holo-tray.ico`、`holo-tileE-512.png` 等）
+- 一键重打：`scripts/reapply-icon.ps1`，以及插件详情页里的「把赫萝图标贴回 DSH」按钮（独立插件自带）
+- 侧栏品牌插件源码：`index.js` / `client.js` / `build-client.py` / `locale/`（`@local/brand-holo` / `dsh-brand-holo`）
 
-```powershell
-powershell -ExecutionPolicy Bypass -File custom\branding\scripts\reapply-icon.ps1 -Install E:\dsh
-# rcedit 可用 npm 获取：npm pack rcedit → package\bin\rcedit-x64.exe
-```
-
-## 4. 窗口内品牌区：`@local/brand-holo` 插件（同一会话产出）
-
-- `custom/branding/brand-holo/` — 完整插件源码（`package.json`、`index.js`、`client.js`、`cordis.patch.yml`、`build-client.py`）
-- 左侧栏品牌区从鲸鱼标 + DSH wordmark 换成：赫萝头像圆标（`brand-avatar.png`，内嵌 base64 在 `client.js`）+ 三行文字：
-  - `赫萝`（楷体粗体 16px，字距 2.2px）
-  - `狼与香辛料`（楷体 7.5px，字距 2.3px）
-  - `Spice and Wolf`（Montserrat 500 6.8px，字距 1.35px）
-- 通过 CSS 覆盖侧栏品牌类与 `MutationObserver` 保持挂载，不改宿主模板。
-- 安装方式（与主题包分开）：把 `brand-holo` 目录放到 `~/.dsh/plugins/brand-holo`，在 profile `package.json` 加 `"@local/brand-holo": "link:<该目录>"` 并把 `@local/brand-holo` 加入 `dsh.profile.bundles`；重启 DSH 生效。
-
-## 5. 本轮另外修的事物
-
-- 修复 `reapply-icon.ps1` 快捷方式只扫一层的问题（现在递归 Start Menu / Desktop / TaskBar 目录）。
-- 版本号 `1.0.13`，`files` 增加 `custom/`。
+这样可以单独装/单独更新品牌插件和图标，主题 fork 不背重复文件。
