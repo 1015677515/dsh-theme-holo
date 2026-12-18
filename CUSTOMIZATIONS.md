@@ -4,15 +4,15 @@
 基线：上游 tag `v1.0.11`（commit `8870a7d`）。
 除下面列出的改动外，其余代码、素材与上游一致。
 
-## 1. DSH 0.3.0-rc.2 升级兼容
+## 1. DSH 0.3.0-rc.2 / rc.3 升级兼容
 
 | 文件 | 改动 |
 |---|---|
-| `package.json` | `engines.dsh` 与 `dsh.compatibility.dsh`：`>=0.2.0-rc.1 <0.3.0-0` → `>=0.3.0-rc.2 <0.4.0-0`；`dshReleases` 只保留 `0.3.0-rc.2: compatible`；版本号 `1.0.12` |
+| `package.json` | `engines.dsh` 与 `dsh.compatibility.dsh`：`>=0.2.0-rc.1 <0.3.0-0` → `>=0.3.0-rc.2 <0.4.0-0`；`dshReleases` 标注 `0.3.0-rc.2`、`0.3.0-rc.3` 兼容；rc.3 元数据与诊断标记更新见 `1.0.17` |
 | `index.js` | 按 0.2.2-rc.2 起的路由准入规则显式声明 `auth`：只读路由（`/holo-theme/assets`、`/holo-theme/link`、`/holo-theme/anime`、`/holo-tavern`、`/holo-tavern-status`、`/holo-base-url`）为 `anonymous`；写盘路由（`/holo-tavern-install`、`/holo-avatar`）为 `required` |
 | `client.js` | 日志角色标签识别新 CSS-module 类名：同时匹配 0.2 的 `_title_<hash>` 与 0.2.2-rc.2/0.3 的 `<hash>_title` |
-| `client.js` | token 对齐：`--dsw-specific-sidebar-nav-item-hover` → `--dsw-alias-interactive-bg-hover`；`--dsw-alias-label-danger` → `--dsw-alias-label-error` |
-| `client.js` | `CLIENT_REV` 换新，保证刷新后取到新字节 |
+| `client.js` | token 对齐：`--dsw-specific-sidebar-nav-item-hover` → `--dsw-alias-interactive-bg-hover`；错误文字色在 rc.3 改用 `--dsw-alias-state-error-primary`（保留回退） |
+| `client.js` | `CLIENT_REV` 仅作诊断标记；客户端缓存修订号由 DSH Host 按文件变化生成 |
 
 ## 2. 开场动画修复（只有声没有画面）
 

@@ -2773,7 +2773,7 @@ function render(t) {
      * 这时「现象还在」会被误判成「修了没用」，白折腾一轮。刷新后在 Console 查
      * `document.documentElement.dataset.holoClient`，先确认拿到的是新串。
      */
-    const CLIENT_REV = '2026-12-17-wolfeye'
+    const CLIENT_REV = '2026-12-18-rc3-compat'
 
     /* ── 轻量性能探针，默认关闭 ────────────────────────────────────────────
        在 Console 里跑 __holoPerf(true)（或把 localStorage 的
@@ -7681,7 +7681,7 @@ function render(t) {
         if (error !== '') {
           children.push(h('div', {
             key: 'error',
-            style: { ...dimStyle, marginTop: '6px', color: 'var(--dsw-alias-label-error, #B4432F)' },
+        style: { ...dimStyle, marginTop: '6px', color: 'var(--dsw-alias-state-error-primary, #B4432F)' },
           }, error))
         }
         const enabled = !busy && state !== null && state.present
@@ -8313,7 +8313,7 @@ function render(t) {
         if (avatarError !== '') {
           children.push(h('div', {
             key: 'avatarError',
-            style: { ...dimStyle, marginTop: '6px', color: 'var(--dsw-alias-label-error, #B4432F)' },
+        style: { ...dimStyle, marginTop: '6px', color: 'var(--dsw-alias-state-error-primary, #B4432F)' },
           }, avatarError))
         }
 

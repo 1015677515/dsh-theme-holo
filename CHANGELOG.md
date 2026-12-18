@@ -1,5 +1,13 @@
 # 更新记录
 
+## 1.0.17 — 2026-12-18
+
+### 兼容
+
+- **DSH 0.3.0-rc.3 兼容验证。** 核对宿主路由准入、设置命名空间、Web 客户端模块加载链与 CSS-module 类名匹配；`dsh.compatibility.dshReleases` 增加 `0.3.0-rc.3: compatible`，`engines.dsh` 保持 `>=0.3.0-rc.2 <0.4.0-0`。
+- 修正错误状态文字色令牌：rc.3 使用 `--dsw-alias-state-error-primary`，旧的 `--dsw-alias-label-error` 已不存在；保留硬编码回退以免旧宿主失去颜色。
+- 更新诊断标记 `CLIENT_REV` 为 `2026-12-18-rc3-compat`（仅写入 `data-holo-client` 供排查）。模块缓存键由 DSH Host 根据客户端文件变化生成，不依赖这个常量。
+
 ## 1.0.16 — 2026-12-17
 
 ### 变更

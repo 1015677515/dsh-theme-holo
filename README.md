@@ -137,9 +137,9 @@
 
 | 项 | 要求 | 说明 |
 | --- | --- | --- |
-| DeepSeek Harness | `>=0.2.0-rc.1 <0.3.0-0` | 用了 `webServer` 路由、`theme.overrideTokens`、`slots` 等接口；低于此版本会静默不生效，不报错 |
+| DeepSeek Harness | `>=0.3.0-rc.2 <0.4.0-0` | 当前版本在 `0.3.0-rc.2` / `0.3.0-rc.3` 适配；使用 `webServer` 路由、主题 token、`slots` 等接口 |
 | Node.js | `>=22` | DSH 自带运行时即满足 |
-| 操作系统 | Windows / macOS / Linux | 已在 Windows 11 + DSH `0.2.1-rc.2` 实测 |
+| 操作系统 | Windows / macOS / Linux | 当前版本在 Windows 11 + DSH `0.3.0-rc.3` 验证（Windows 桌面为已实测环境） |
 | 磁盘空间 | 约 21 MB | 其中素材约 15 MB（`素材/动画/` 六段视频占 12.6 MB）。**酒馆不在此列** —— 它要另外下载约 4.9 MB，不加不减就是 21 MB |
 | 第三方依赖 | 无 | 没有 npm 依赖，安装后不需要 `pnpm install` |
 | 网络 | 安装时需要 | 从 GitHub 取包；运行时不联网。**只有主动点「下载酒馆」时才联网** |
@@ -147,16 +147,13 @@
 这些版本约束同时写进了 `package.json`：
 
 ```jsonc
-"engines": { "node": ">=22", "dsh": ">=0.2.0-rc.1 <0.3.0-0" },
+"engines": { "node": ">=22", "dsh": ">=0.3.0-rc.2 <0.4.0-0" },
 "dsh": {
   "compatibility": {
-    "dsh": ">=0.2.0-rc.1 <0.3.0-0",
+    "dsh": ">=0.3.0-rc.2 <0.4.0-0",
     "dshReleases": {
-      "0.2.0-rc.1": "compatible",
-      "0.2.0-rc.2": "compatible",
-      "0.2.1-alpha.5": "compatible",
-      "0.2.1-rc.1": "compatible",
-      "0.2.1-rc.2": "compatible"
+      "0.3.0-rc.2": "compatible",
+      "0.3.0-rc.3": "compatible"
     }
   }
 }
@@ -1014,7 +1011,7 @@ DSH 的插件加载是全有或全无的，为一条装饰性路由把整个客�
 | 窗口顶部的「应用 / 编辑」菜单 | 那是 Electron 的原生菜单栏（Windows 由系统绘制），不在页面 DOM 里，页面侧插件无法上色 |
 | 深色下装饰不见了 | 有意为之 |
 | 右栏待机画面只在右栏开始页 | 有意为之；它会临时清掉右栏面板与列的底色，收盘面时还原。宿主改 DOM 层级时这几处选择器要重新对齐 |
-| 改 `client.js` 刷新页面即可 | 浏览器半走 `dsh.client` 模块下发，请求 URL 带内容修订号做缓存失效，不需要重启 DSH。**刷新后在 Console 查 `document.documentElement.dataset.holoClient`**——拿到 `1.0.11-peek-gate` 才算新字节真的进了浏览器；拿不到就是缓存没失效，硬刷新一次再看 |
+| 改 `client.js` 刷新页面即可 | 浏览器半走 `dsh.client` 模块下发，DSH Host 根据文件内容修订号生成缓存 URL，不需要重启 DSH。**刷新后在 Console 查 `document.documentElement.dataset.holoClient`**——它是排查用的诊断标记（当前源码为 `2026-12-18-rc3-compat`）；拿不到新标记时先确认页面拿到的是新修订号，再硬刷新一次 |
 | 改 `index.js` 要重启 | 宿主半在进程启动时加载，且静态路由的响应头是 `immutable`（一年）——不重启既拿不到新代码，也改不了缓存策略 |
 | 联动依赖挂件自身的接口 | 用的是 `dsh-whale-widget` 的 `/dsh-whale/roles.json` 与 `audio.json`，挂件改接口时这一处要跟着改 |
 | 联动导入后要手动刷新 | 挂件每个页面加载只读一次角色列表，本插件只负责把按钮给出来 |
@@ -1179,7 +1176,7 @@ stage; the right half is a 2D live portrait of Holo telling the story.
 
 | Item | Requirement |
 | --- | --- |
-| DeepSeek Harness | `>=0.2.0-rc.1 <0.3.0-0` |
+| DeepSeek Harness | `>=0.3.0-rc.2 <0.4.0-0` |
 | Node.js | `>=22` |
 | OS | Windows / macOS / Linux (tested on Windows 11 with DSH `0.2.1-rc.2`) |
 | Disk | ~21 MB (the `素材/` sources are ~15 MB, six scene videos alone are 12.6 MB). **The tavern is not included** — it adds ~4.9 MB on top |
