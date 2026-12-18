@@ -119,7 +119,7 @@ window.__ModuleLoader__.load({
       '--dsw-specific-sidebar-fill': '#F6EFE0',
       '--dsw-specific-sidebar-nav-item-active': '#F0E2C9',
       '--dsw-specific-sidebar-nav-item-active-accent': '#F3E2BF',
-      '--dsw-specific-sidebar-nav-item-hover': '#F4E9D7',
+      '--dsw-alias-interactive-bg-hover': '#F4E9D7',
       '--dsw-specific-tip': '#F2E6D2',
       '--dsw-specific-bubble': '#F8EDD8',
       '--dsw-specific-bubble-highlight': '#F1DFBE',
@@ -233,7 +233,7 @@ window.__ModuleLoader__.load({
       '--dsw-specific-sidebar-fill': 'rgba(14,11,7,.16)',
       '--dsw-specific-sidebar-nav-item-active': '#2A2118',
       '--dsw-specific-sidebar-nav-item-active-accent': '#3A2D1D',
-      '--dsw-specific-sidebar-nav-item-hover': '#241C14',
+      '--dsw-alias-interactive-bg-hover': '#241C14',
       '--dsw-specific-tip': '#2A2118',
       '--dsw-specific-bubble': '#2A2118',
       '--dsw-specific-bubble-highlight': '#392C1D',
@@ -519,7 +519,7 @@ html body:not([data-ds-dark-theme]) #holo-boot {
   z-index: 2147483003;
   overflow: hidden;
   pointer-events: none;
-  background: #000;
+  background: #000 url("${ASSET_BASE}intro.jpg") center / cover no-repeat;
   opacity: 1;
   transition: opacity .55s ease;
 }
@@ -593,7 +593,7 @@ html body:not([data-ds-dark-theme]) #holo-boot .boot-skip:hover {
   z-index: 2147483003;
   overflow: hidden;
   pointer-events: none;
-  background: #000;
+  background: #000 url("${ASSET_BASE}intro.jpg") center / cover no-repeat;
   opacity: 1;
   transition: opacity .55s ease;
 }
@@ -791,7 +791,7 @@ html body:not([data-ds-dark-theme])::after {
 }
 
 /* ---- decorations retire with the skin -------------------------------- */
-html body[data-ds-dark-theme] [id^="holo-"],
+html body[data-ds-dark-theme] [id^="holo-"]:not(#holo-boot),
 html body[data-ds-dark-theme] .holo-grain,
 html body[data-ds-dark-theme] .holo-apple { display: none !important; }
 
@@ -2043,7 +2043,7 @@ const ec = eyeC.getContext('2d'), tc = tmp.getContext('2d'), t2 = tmp2.getContex
 const EYE_L = { cx: 1534, cy: 555, w: 30, hu: 24, hl: 22, rot: -0.10, ix: 10, iy: 1, rx: 18.5, ry: 23 };
 const EYE_R = { cx: 1655, cy: 536, w: 30, hu: 23, hl: 21, rot: -0.16, ix: 6, iy: 2, rx: 18, ry: 22 };
 const EYES_MID = { x: 1595, y: 546 };
-const WOLF_EYE = { cx: 862, cy: 352, w: 17, hu: 6, hl: 5, rot: -0.22, ix: 0, iy: 0, rx: 9, ry: 7, wolf: true };
+const WOLF_EYE = { cx: 1020, cy: 362.5, w: 38.4, hu: 22.4, hl: 19.2, rot: 0.35, ix: -7.2, iy: 0.8, rx: 6, ry: 21, wolf: true };
 const MUZZLE = { x: 628, y: 432, dir: -2.78 };
 const GLINT = { x: 1546, y: 546 };
 
@@ -2080,17 +2080,47 @@ function upperLid(c, e, o) {
   const uy = lerp(-e.hu * .35, -e.hu * 1.36, o);
   c.beginPath(); c.moveTo(-e.w * 1.05, .5); c.bezierCurveTo(-e.w * .5, uy, e.w * .45, uy, e.w * 1.05, -e.hu * .1);
 }
+// 狼眼专用：全侧视下前端收成内眼角、后端收成尖眼尾的楔形——
+// 上眼睑从眼尾上升，到瞳孔前方（留出半个瞳孔宽）后，用一条缓弧、切线顺滑地
+// 落到前端下缘（内眼角）；下眼睑从内眼角顺接，不切到虹膜/瞳孔，也不留尖角。
+function wolfAlmond(c, e, o) {
+  const top = lerp(-e.hu * .5, -e.hu * 1.0, o);
+  const low = lerp(e.hl * .35, e.hl * 1.0, o);
+  const startX = e.ix - 8;
+  const startY = top * .95;
+  const frontX = -e.w * .92;
+  const frontY = low * .62;
+  c.beginPath();
+  c.moveTo(e.w, 0);
+  c.bezierCurveTo(e.w * .5, top * .42, e.w * .12, top * .9, startX, startY);
+  c.bezierCurveTo(startX - e.w * .2, startY - e.w * .011, frontX - e.w * .032, frontY - e.w * .105, frontX, frontY);
+  c.bezierCurveTo(frontX + e.w * .06, low * 1.02, e.w * .45, low * .38, e.w, 0);
+  c.closePath();
+}
+function wolfUpperLid(c, e, o) {
+  const top = lerp(-e.hu * .5, -e.hu * 1.0, o);
+  const low = lerp(e.hl * .35, e.hl * 1.0, o);
+  const startX = e.ix - 8;
+  const startY = top * .95;
+  const frontX = -e.w * .92;
+  const frontY = low * .62;
+  c.beginPath();
+  c.moveTo(e.w, 0);
+  c.bezierCurveTo(e.w * .5, top * .42, e.w * .12, top * .9, startX, startY);
+  c.bezierCurveTo(startX - e.w * .2, startY - e.w * .011, frontX - e.w * .032, frontY - e.w * .105, frontX, frontY);
+}
 function drawEye(c, e, o, I, gx, dil = 0) {
   if (I <= 0.001) return;
   c.save(); c.translate(e.cx, e.cy); c.rotate(e.rot);
   if (o > .02) {
-    c.save(); almond(c, e, o); c.clip();
+    c.save(); (e.wolf ? wolfAlmond : almond)(c, e, o); c.clip();
     c.fillStyle = `rgba(255,50,35,${.09 * I})`; c.fillRect(-e.w * 1.2, -e.hu * 2, e.w * 2.4, e.hu * 4);
     const x = e.ix + gx, y = e.iy;
     const g = c.createRadialGradient(x, y + e.ry * .12, 0, x, y, e.ry);
     if (e.wolf) {
-      g.addColorStop(0, `rgba(255,230,160,${I})`); g.addColorStop(.45, `rgba(255,120,40,${I})`);
-      g.addColorStop(1, `rgba(150,10,0,${.6 * I})`);
+      g.addColorStop(0, `rgba(255,242,200,${I})`); g.addColorStop(.35, `rgba(255,196,110,${I})`);
+      g.addColorStop(.62, `rgba(255,110,44,${I})`); g.addColorStop(.9, `rgba(170,18,6,${.9 * I})`);
+      g.addColorStop(1, `rgba(80,0,0,0)`);
     } else {
       g.addColorStop(0, `rgba(255,150,110,${I})`); g.addColorStop(.3, `rgba(250,64,48,${I})`);
       g.addColorStop(.62, `rgba(224,22,32,${I})`); g.addColorStop(.9, `rgba(110,0,10,${.9 * I})`);
@@ -2100,10 +2130,19 @@ function drawEye(c, e, o, I, gx, dil = 0) {
     if (!e.wolf) {
       c.strokeStyle = `rgba(255,170,110,${.35 * I})`; c.lineWidth = 1.6;
       c.beginPath(); c.ellipse(x, y + 1, e.rx * .62, e.ry * .62, 0, 0, Math.PI * 2); c.stroke();
+    } else {
+      // 狼眼：深色角膜缘 + 一圈暖金虹膜，让眼神更立体
+      c.strokeStyle = `rgba(90,26,4,${.8 * I})`; c.lineWidth = 2.4;
+      c.beginPath(); c.ellipse(x, y + 1, e.rx * .94, e.ry * .94, 0, 0, Math.PI * 2); c.stroke();
+      c.strokeStyle = `rgba(255,196,124,${.5 * I})`; c.lineWidth = 1.6;
+      c.beginPath(); c.ellipse(x, y + 1, e.rx * .6, e.ry * .66, 0, 0, Math.PI * 2); c.stroke();
     }
-    // 竖瞳——狼的眼睛
-    c.fillStyle = `rgba(22,0,0,${.88 * Math.min(1, I * 1.4)})`;
-    c.beginPath(); c.ellipse(x, y + 1, (e.wolf ? 1.6 : 3.4) + dil, e.wolf ? 6 : 14, 0, 0, Math.PI * 2); c.fill();
+    // 瞳孔：狼是圆瞳（侧视略成竖椭圆）；竖线竖瞳是猫/狐狸
+    c.fillStyle = `rgba(22,0,0,${(e.wolf ? .95 : .88) * Math.min(1, I * 1.4)})`;
+    c.beginPath();
+    if (e.wolf) c.ellipse(x, y + 1, (9.6 + dil * 0.9) * .38, 9.6 + dil * 0.9, 0, 0, Math.PI * 2);
+    else c.ellipse(x, y + 1, 3.4 + dil, 14, 0, 0, Math.PI * 2);
+    c.fill();
     // 上眼睑投下的阴影
     const sg = c.createLinearGradient(0, -e.hu * 1.1, 0, -e.hu * .1);
     sg.addColorStop(0, `rgba(20,0,0,${.5 * I})`); sg.addColorStop(1, 'rgba(20,0,0,0)');
@@ -2113,14 +2152,20 @@ function drawEye(c, e, o, I, gx, dil = 0) {
       c.beginPath(); c.arc(x + 2, y - 10, 3.3, 0, Math.PI * 2); c.fill();
       c.fillStyle = `rgba(255,220,200,${.6 * I})`;
       c.beginPath(); c.arc(x - 6, y + 12, 1.7, 0, Math.PI * 2); c.fill();
+    } else {
+      // 狼眼的高光：上方偏左一颗暖白亮点，眼神更「有神」
+      c.fillStyle = `rgba(255,248,225,${.95 * I})`;
+      c.beginPath(); c.arc(x - e.rx * .32, y - e.ry * .42, 3.0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = `rgba(255,205,140,${.55 * I})`;
+      c.beginPath(); c.arc(x + e.rx * .28, y + e.ry * .35, 1.7, 0, Math.PI * 2); c.fill();
     }
     c.restore();
   }
   // 眼睑线：闭眼时像一道余烬
-  upperLid(c, e, o);
+  (e.wolf ? wolfUpperLid : upperLid)(c, e, o);
   c.lineCap = 'round';
-  c.strokeStyle = `rgba(255,${e.wolf ? 120 : 64},44,${(.3 + .55 * (1 - o)) * I})`;
-  c.lineWidth = e.wolf ? 1.6 : 2.8; c.stroke();
+  c.strokeStyle = e.wolf ? `rgba(255,150,70,${(.35 + .55 * (1 - o)) * I})` : `rgba(255,64,44,${(.3 + .55 * (1 - o)) * I})`;
+  c.lineWidth = e.wolf ? 2.9 : 2.8; c.stroke();
   c.restore();
 }
 
@@ -2491,11 +2536,15 @@ function render(t) {
       let start = 0
       let done = false
       let timer = 0
+      let fallback = 0
+      let lastStep = 0
 
       const finish = () => {
         if (done) return
         done = true
         cancelAnimationFrame(raf)
+        window.clearInterval(fallback)
+        fallback = 0
         audio.pause()
         root.classList.add('is-leaving')
         // Stop swallowing clicks the moment the reel is over: the fade takes
@@ -2510,21 +2559,30 @@ function render(t) {
         }, 660)
       }
 
-      const tick = (now) => {
-        if (done || scene === null) return
-        const elapsed = (now - start) / 1000
+      // One clock step shared by rAF and the timer fallback. rAF alone can be
+      // throttled or paused by the host (hidden/occluded window, background
+      // throttling): the score would keep playing while the canvas stays on
+      // frame 0 (pure black). The interval below keeps the reel moving then.
+      const advance = () => {
+        if (done || scene === null) return false
+        const elapsed = (performance.now() - start) / 1000
         const t = Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0
         try {
           scene.seek(Math.min(t, scene.duration - 0.001))
         } catch (error) {
           if (typeof window !== 'undefined') window.__holoIntroTickError = String(error && error.stack || error)
           finish()
-          return
+          return false
         }
         if (t >= scene.duration) {
           finish()
-          return
+          return false
         }
+        lastStep = performance.now()
+        return true
+      }
+      const tick = () => {
+        if (!advance()) return
         raf = requestAnimationFrame(tick)
       }
 
@@ -2552,7 +2610,17 @@ function render(t) {
           return
         }
         start = performance.now()
+        lastStep = performance.now()
         raf = requestAnimationFrame(tick)
+        // Fallback driver: only steps when rAF has not stepped for 150ms.
+        fallback = window.setInterval(() => {
+          if (done || scene === null) {
+            window.clearInterval(fallback)
+            fallback = 0
+            return
+          }
+          if (performance.now() - lastStep > 150) advance()
+        }, 100)
         if (soundOn) {
           audio.currentTime = 0
           audio.play().catch(() => {
@@ -2615,6 +2683,8 @@ function render(t) {
         dispose() {
           done = true
           cancelAnimationFrame(raf)
+          window.clearInterval(fallback)
+          fallback = 0
           window.clearTimeout(timer)
           audio.pause()
           document.removeEventListener('pointerdown', skip, true)
@@ -2649,7 +2719,15 @@ function render(t) {
       }
 
       const scan = (root) => {
-        for (const el of root.querySelectorAll('span[class*="_title_"]')) {
+        // 角色标签由 TextShimmer 渲染成带 CSS-module `title` 类的 <span>。
+        // DSH 0.2 的类名是 `_title_<hash>`；0.2.2-rc.2 起（含 0.3）是
+        // `<hash>_title`。两种后缀/前缀都认，升级后标签分类不再失配。
+        for (const el of root.querySelectorAll('span[class]')) {
+          let titled = false
+          for (const cls of el.classList) {
+            if (cls.endsWith('_title') || cls.startsWith('_title_')) { titled = true; break }
+          }
+          if (!titled) continue
           if (el.dataset.holoKind) continue
           const text = (el.textContent || '').trim()
           if (text.length === 0 || text.length > 8) continue
@@ -2695,7 +2773,7 @@ function render(t) {
      * 这时「现象还在」会被误判成「修了没用」，白折腾一轮。刷新后在 Console 查
      * `document.documentElement.dataset.holoClient`，先确认拿到的是新串。
      */
-    const CLIENT_REV = '2026-12-01-perf2'
+    const CLIENT_REV = '2026-12-18-rc3-compat'
 
     /* ── 轻量性能探针，默认关闭 ────────────────────────────────────────────
        在 Console 里跑 __holoPerf(true)（或把 localStorage 的
@@ -7603,7 +7681,7 @@ function render(t) {
         if (error !== '') {
           children.push(h('div', {
             key: 'error',
-            style: { ...dimStyle, marginTop: '6px', color: 'var(--dsw-alias-label-danger, #B4432F)' },
+        style: { ...dimStyle, marginTop: '6px', color: 'var(--dsw-alias-state-error-primary, #B4432F)' },
           }, error))
         }
         const enabled = !busy && state !== null && state.present
@@ -8235,7 +8313,7 @@ function render(t) {
         if (avatarError !== '') {
           children.push(h('div', {
             key: 'avatarError',
-            style: { ...dimStyle, marginTop: '6px', color: 'var(--dsw-alias-label-danger, #B4432F)' },
+        style: { ...dimStyle, marginTop: '6px', color: 'var(--dsw-alias-state-error-primary, #B4432F)' },
           }, avatarError))
         }
 

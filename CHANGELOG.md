@@ -1,5 +1,90 @@
 # 更新记录
 
+## 1.0.18 — 2026-12-18
+
+### 精简
+
+- **移除 `custom/branding/` 旧副本**：应用图标素材、侧栏品牌插件源码和旧版重打脚本已经独立发布为 `mwell3671/dsh-brand-holo` 仓库并在那边继续更新，本仓库不再重复携带；`package.json` 的 `files` 同步去掉 `custom`，`CUSTOMIZATIONS.md` 改为指向独立仓库。
+
+## 1.0.17 — 2026-12-18
+
+### 兼容
+
+- **DSH 0.3.0-rc.3 兼容验证。** 核对宿主路由准入、设置命名空间、Web 客户端模块加载链与 CSS-module 类名匹配；`dsh.compatibility.dshReleases` 增加 `0.3.0-rc.3: compatible`，`engines.dsh` 保持 `>=0.3.0-rc.2 <0.4.0-0`。
+- 修正错误状态文字色令牌：rc.3 使用 `--dsw-alias-state-error-primary`，旧的 `--dsw-alias-label-error` 已不存在；保留硬编码回退以免旧宿主失去颜色。
+- 更新诊断标记 `CLIENT_REV` 为 `2026-12-18-rc3-compat`（仅写入 `data-holo-client` 供排查）。模块缓存键由 DSH Host 根据客户端文件变化生成，不依赖这个常量。
+
+## 1.0.16 — 2026-12-17
+
+### 变更
+
+- **开场动画：狼影的红眼重做。** 位置后移并略下移（`cx 862→1020, cy 352→362.5`），
+  不再贴着鼻子；眼裂改成全侧视的楔形——前端收成内眼角（上眼睑从瞳孔前方用缓弧顺滑
+  切到前端下眼缘、下眼睑保留）、后端收成尖眼尾；尺寸放大到 `w 38.4 / hu 22.4 / hl 19.2`
+  并顺时针旋转约 20°（`rot 0.35`）。
+- **瞳孔改为圆瞳**（真实狼是圆瞳，竖瞳是猫/狐狸），虹膜压扁成侧面看的细椭圆
+  （`rx 6 / ry 21`）并随眼睛同角度旋转，瞳孔同比压扁；琥珀金渐变 + 深色角膜缘 +
+  暖白高光，更有神。赫萝双眼、亮起时间线（狼眼 4.85s 起亮、6.05s 眨眼、狼嚎脉动、
+  结尾闪光）均未改动。
+
+## 1.0.15 — 2026-12-16
+
+### 修复
+
+- **系统代理下「下载酒馆」失败（`下载失败：fetch failed`）。** 宿主半用 Node 内置
+  fetch 直连 GitHub Release 的 CDN（release-assets.githubusercontent.com），而
+  Node fetch 不读取 Windows 系统代理设置（Clash / v2ray 等只配了系统代理时），
+  直连会 `UND_ERR_CONNECT_TIMEOUT`。下载改为**代理优先**：依次读
+  `HTTPS_PROXY` / `ALL_PROXY` 环境变量或 Windows 注册表 `ProxyEnable` /
+  `ProxyServer`，用 `node:net` + `node:tls` 走 HTTP CONNECT 隧道手动发 GET
+  （跟随 302、支持 chunked，零新依赖）；代理不可用时回退直连。失败信息里会带上
+  直连 / 代理的具体原因。
+
+## 1.0.14 — 2026-12-16
+
+### 修复
+
+- **暗色模式下开场动画被自己的样式隐藏（「只有声没有画面」的真正原因）。**
+  `html body[data-ds-dark-theme] [id^="holo-"] { display: none !important }` 是给
+  暗色主题收起浅色装饰用的通配规则，却把 `#holo-boot`（id 也以 `holo-` 开头）一起
+  `display:none` 了——canvas 照画、声音照放，屏幕上什么都看不到。
+  选择器改为 `[id^="holo-"]:not(#holo-boot)`，暗色模式下开场动画正常显示。
+  （1.0.13 加的 rAF 定时器兜底与 cover 背景保留，作为额外健壮性保障。）
+
+## 1.0.13 — 2026-12-16
+
+### 修复
+
+- **开场动画「只有声没有画面」。** 宿主窗口被隐藏/遮挡/后台节流时
+  requestAnimationFrame 会暂停而音频仍在播放，画面停在第一帧（纯黑）。
+  动画时钟改为 rAF + 定时器双驱动（rAF 150ms 未推进时由 100ms 定时器继续 seek）；
+  `#holo-boot` 增加 `intro.jpg` 封面背景兜底，canvas 没画出来的那一帧也显示画面。
+
+### 新增（来自会话 session-8fd73ba4）
+
+- `custom/branding/`：赫萝应用图标（`holo-tileE.ico` / `holo-tray.ico` /
+  `holo-tileE-512.png` 等）、`reapply-icon.ps1`（重打 exe / 托盘 / icon.png /
+  快捷方式图标，修掉了旧脚本托盘自拷贝的 bug）、以及 `@local/brand-holo`
+  侧栏品牌插件源码（赫萝头像 + 赫萝 / 狼与香辛料 / Spice and Wolf）。
+- 根目录 `CUSTOMIZATIONS.md`：相对上游 v1.0.11 的完整更新清单。
+
+## 1.0.12 — 2026-12-16
+
+### 适配
+
+- **升级兼容 DSH 0.3.0-rc.2。** `engines.dsh` 从 `>=0.2.0-rc.1 <0.3.0-0` 改为
+  `>=0.3.0-rc.2 <0.4.0-0`，`dsh.compatibility` 同步更新。
+- **宿主路由按 0.3 的准入规则显式声明。** 素材 / 链接 / 待机动画 / 酒馆 / 状态 /
+  基础地址这些只读路由声明 `auth: 'anonymous'`（0.2.2-rc.2 起默认要求认证）；
+  会写盘的酒馆安装与会话头像路由声明 `auth: 'required'`。
+- **日志标签分类适配新的 CSS-module 类名。** 0.2.2-rc.2 起类名由
+  `_title_<hash>` 变为 `<hash>_title`，选择器改为同时识别两种格式，
+  「思考 / 读取 / 运行命令 / 工具调用 / 写入 / 编辑」的着色恢复生效。
+- **token 对齐。** 已被 0.3 移除的 `--dsw-specific-sidebar-nav-item-hover`
+  映射为 `--dsw-alias-interactive-bg-hover`；`--dsw-alias-label-danger`
+  改为 `--dsw-alias-label-error`。
+- 客户端缓存锚点 `CLIENT_REV` 换新，刷新后即可拿到新字节。
+
 ## 1.0.11 — 2026-12-05
 
 ### 新增
